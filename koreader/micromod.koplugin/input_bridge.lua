@@ -50,14 +50,21 @@ function InputBridge:new(deps)
     return instance
 end
 
-function InputBridge:attach(event_path)
+function InputBridge:attach(event_path, force_reopen)
     if not event_path then
         return false
     end
     InputBridge._active = self
     self:_ensureHook()
-    if InputBridge._opened_paths[event_path] then
+    if InputBridge._opened_paths[event_path] and not force_reopen then
         return true
+    end
+    -- Always close any stale entry in KOReader's Input.opened_devices hashmap first:
+    -- when a Bluetooth HID device disconnects, ko-input closes the fd on ENODEV
+    -- internally without clearing Input.opened_devices[path], which would otherwise
+    -- cause Device.input:open(path) to silently no-op on reconnect.
+    if Device.input.close then
+        pcall(Device.input.close, Device.input, event_path)
     end
     local ok, err = pcall(Device.input.open, Device.input, event_path)
     if not ok then
@@ -70,7 +77,13 @@ function InputBridge:attach(event_path)
 end
 
 function InputBridge:clearAttached()
-    -- Clear cached paths so a freshly reconnected /dev/input/eventX is re-opened.
+    -- Close stale paths in KOReader's Input.opened_devices so a freshly
+    -- reconnected /dev/input/eventX is genuinely re-opened by ko-input.
+    if Device.input.close then
+        for path in pairs(InputBridge._opened_paths) do
+            pcall(Device.input.close, Device.input, path)
+        end
+    end
     InputBridge._opened_paths = {}
 end
 

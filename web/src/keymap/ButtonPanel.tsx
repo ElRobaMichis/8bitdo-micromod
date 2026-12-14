@@ -317,7 +317,7 @@ function MediaTab({ slot, lang, os }: { slot: Slot4 | null; lang: Lang; os: OsFl
         <CodeGrid codes={[0xea, 0xe9, 0xce]} slot={slot} lang={lang} os={os} />
       </Section>
       <Section title={t('Music and video', 'Música y vídeo')}>
-        <CodeGrid codes={[0xb6, 0xc2, 0xb5, 0xb7]} slot={slot} lang={lang} os={os} />
+        <CodeGrid codes={[0xb6, 0xb4, 0xc2, 0xb2, 0xb5, 0xb7]} slot={slot} lang={lang} os={os} />
       </Section>
       <Section title={t('Screen', 'Pantalla')}>
         <CodeGrid codes={[0xb9, 0xb8]} slot={slot} lang={lang} os={os} />
@@ -455,6 +455,20 @@ function MoreTab({ slot, layer }: { slot: Slot4 | null; layer: 0 | 1 }) {
           {o(0xf3, t('Tap, double tap or hold', 'Toque, doble toque o mantener'), t('Up to three different actions.', 'Hasta tres acciones distintas.'), 'tapdance')}
           {o(0xf7, t('Tap for a key, hold for Ctrl / Shift…', 'Toca para una tecla, mantén para Ctrl / Mayús…'), t('Great for shortcuts with other buttons.', 'Ideal para combinar con otros botones.'), 'modtap')}
           {o(0xf8, t('Sticky Ctrl / Shift…', 'Ctrl / Mayús… pegajoso'), t('Your next key comes out with it.', 'La siguiente tecla sale con él.'), 'oneshot')}
+        </div>
+      </Section>
+      <Section
+        title={t('Switch Bluetooth device', 'Cambiar de dispositivo Bluetooth')}
+        note={t(
+          'Each slot has its own Bluetooth address and pairing. Put these on the Fn layer to switch between PC, Kindle, iPad or Mac in a tap.',
+          'Cada ranura tiene su propia dirección Bluetooth y emparejamiento. Ponlos en la capa Fn para cambiar entre PC, Kindle, iPad o Mac con un toque.',
+        )}
+      >
+        <div className={s.list}>
+          {o(0xcc, t('Bluetooth 1', 'Bluetooth 1'), t('Switch to paired device 1.', 'Cambia al dispositivo 1.'), 'swap')}
+          {o(0xcd, t('Bluetooth 2', 'Bluetooth 2'), t('Switch to paired device 2.', 'Cambia al dispositivo 2.'), 'swap')}
+          {o(0xcf, t('Bluetooth 3', 'Bluetooth 3'), t('Switch to paired device 3.', 'Cambia al dispositivo 3.'), 'swap')}
+          {o(0xde, t('Bluetooth 4', 'Bluetooth 4'), t('Switch to paired device 4.', 'Cambia al dispositivo 4.'), 'swap')}
         </div>
       </Section>
       <Section title={t('Handy tools', 'Herramientas')}>

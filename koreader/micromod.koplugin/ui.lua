@@ -312,17 +312,36 @@ function UI:_openCaptureForCustomPlugin()
     end)
 end
 
-function UI:_pairAndNotify(mac)
-    self:_toast(_("Pairing... please wait"), 2)
-    UIManager:nextTick(function()
+function UI:_pairAndNotify(mac, display_name)
+    local target = (display_name and display_name ~= "")
+        and string.format("%s (%s)", display_name, mac)
+        or mac
+    local pairing_msg = InfoMessage:new{
+        text = T(_("Pairing with %1...\nPlease wait."), target),
+    }
+    UIManager:show(pairing_msg)
+    UIManager:setDirty("all", "full")
+    UIManager:forceRePaint()
+
+    UIManager:scheduleIn(0.1, function()
         local ok, res = self.bluetooth:pair(mac)
+        UIManager:close(pairing_msg)
+        UIManager:setDirty("all", "full")
+        local result_text
         if ok then
             self.settings:set("paired_mac", res)
             self.plugin:refreshConnection()
-            self:_toast(T(_("Paired with %1!\nPress any button on the controller to connect."), res), 4)
+            result_text = T(_("Paired with %1!\nPress any button on the controller to connect."), res)
         else
-            self:_toast(T(_("Pairing failed: %1"), res), 4)
+            result_text = T(_("Pairing failed: %1"), res)
         end
+        UIManager:show(InfoMessage:new{
+            text = result_text,
+            timeout = 4,
+            dismiss_callback = function()
+                UIManager:setDirty("all", "full")
+            end,
+        })
     end)
 end
 
@@ -333,9 +352,10 @@ function UI:_openScanAndPairDialog()
     UIManager:show(scanning)
     UIManager:forceRePaint()
 
-    UIManager:nextTick(function()
+    UIManager:scheduleIn(0.1, function()
         local devices = self.bluetooth:scanDevices(6)
         UIManager:close(scanning)
+        UIManager:setDirty("all", "full")
 
         local buttons = {}
         for _, dev in ipairs(devices) do
@@ -348,7 +368,7 @@ function UI:_openScanAndPairDialog()
                     callback = function()
                         UIManager:close(self._scan_dialog)
                         self._scan_dialog = nil
-                        self:_pairAndNotify(dev.mac)
+                        self:_pairAndNotify(dev.mac, dev.name)
                     end,
                 },
             })
@@ -376,6 +396,7 @@ function UI:_openScanAndPairDialog()
                 callback = function()
                     UIManager:close(self._scan_dialog)
                     self._scan_dialog = nil
+                    UIManager:setDirty("all", "full")
                 end,
             },
         })

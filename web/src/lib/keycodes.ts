@@ -311,6 +311,22 @@ defs.push(
     en: 'Mirrors the controller: D-pad ↔ face buttons, L ↔ R. For one-handed use on either side.',
     es: 'Refleja el mando: cruceta ↔ botones, L ↔ R. Para usarlo con una sola mano en cualquier lado.',
   }, { baseOnly: true }),
+  PWR(0xcc, 'BT1', 'BT 1', 'Bluetooth host 1', 'Dispositivo Bluetooth 1', 'utility', 'swap', {
+    en: 'Switch to Bluetooth host 1 (reboots in ~300 ms with its own MAC and pairing). Put on layer 1 to switch devices effortlessly.',
+    es: 'Cambia al dispositivo Bluetooth 1 (reinicia en ~300 ms con su propia MAC y emparejamiento). Ponlo en la capa 1 para cambiar de equipo al instante.',
+  }, { aliases: ['bluetooth', 'host', 'bt_host1', 'switch'] }),
+  PWR(0xcd, 'BT2', 'BT 2', 'Bluetooth host 2', 'Dispositivo Bluetooth 2', 'utility', 'swap', {
+    en: 'Switch to Bluetooth host 2 (distinct MAC + independent pairing slot).',
+    es: 'Cambia al dispositivo Bluetooth 2 (MAC distinta y emparejamiento independiente).',
+  }, { aliases: ['bluetooth', 'host', 'bt_host2', 'switch'] }),
+  PWR(0xcf, 'BT3', 'BT 3', 'Bluetooth host 3', 'Dispositivo Bluetooth 3', 'utility', 'swap', {
+    en: 'Switch to Bluetooth host 3 (distinct MAC + independent pairing slot).',
+    es: 'Cambia al dispositivo Bluetooth 3 (MAC distinta y emparejamiento independiente).',
+  }, { aliases: ['bluetooth', 'host', 'bt_host3', 'switch'] }),
+  PWR(0xde, 'BT4', 'BT 4', 'Bluetooth host 4', 'Dispositivo Bluetooth 4', 'utility', 'swap', {
+    en: 'Switch to Bluetooth host 4 (distinct MAC + independent pairing slot).',
+    es: 'Cambia al dispositivo Bluetooth 4 (MAC distinta y emparejamiento independiente).',
+  }, { aliases: ['bluetooth', 'host', 'bt_host4', 'switch'] }),
   PWR(0xfc, 'DM Rec', 'Rec', 'Record dynamic macro', 'Grabar macro dinámica', 'recording', 'rec', {
     en: 'Tap to start recording up to 24 keystrokes, tap again to stop. Kept until the controller sleeps.',
     es: 'Toca para grabar hasta 24 pulsaciones y otra vez para parar. Se guarda hasta que el mando se duerme.',
@@ -433,7 +449,9 @@ const ALIASES: Record<string, number> = {
   brightup: 0xb8, 'bright+': 0xb8, brightnessup: 0xb8, brightdown: 0xb9, 'bright-': 0xb9, brightnessdown: 0xb9,
   search: 0xba, browserback: 0xbb, back: 0xbb, browserforward: 0xbc, forward: 0xbc,
   calc: 0xbd, calculator: 0xbd, explorer: 0xbe, files: 0xbe, browser: 0xbf, mediaapp: 0xc0, mediaplayer: 0xc0,
-  playpause: 0xc2, 'play/pause': 0xc2, play: 0xc2, graveesc: 0xc3, gesc: 0xc3, mute: 0xce,
+  playpause: 0xc2, 'play/pause': 0xc2, play: 0xc2, graveesc: 0xc3, gesc: 0xc3,
+  bt1: 0xcc, bt_host1: 0xcc, host1: 0xcc, bt2: 0xcd, bt_host2: 0xcd, host2: 0xcd, mute: 0xce,
+  bt3: 0xcf, bt_host3: 0xcf, host3: 0xcf, bt4: 0xde, bt_host4: 0xde, host4: 0xde,
   mouseup: 0xd0, ms_up: 0xd0, mousedn: 0xd1, mousedown: 0xd1, ms_down: 0xd1, mousel: 0xd2, mouseleft: 0xd2,
   ms_left: 0xd2, mouser: 0xd3, mouseright: 0xd3, ms_right: 0xd3, achome: 0xd4, 'ac home': 0xd4,
   clickl: 0xd5, ms_btn1: 0xd5, clickr: 0xd6, ms_btn2: 0xd6, clickm: 0xd7, ms_btn3: 0xd7,

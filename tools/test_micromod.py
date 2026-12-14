@@ -86,6 +86,49 @@ class MicroModPropertyTests(unittest.TestCase):
             code = mm.extract_elf_load_segment(elf_path, mm.MICROMOD_ENTRY)
             self.assertGreater(len(code), 0)
 
+    def test_koreader_plugin_regression_invariants(self):
+        repo_root = Path(__file__).resolve().parent.parent
+        ko_dir = repo_root / "koreader" / "micromod.koplugin"
+        bt_lua = (ko_dir / "bluetooth.lua").read_text(encoding="utf-8")
+        ui_lua = (ko_dir / "ui.lua").read_text(encoding="utf-8")
+        bridge_lua = (ko_dir / "input_bridge.lua").read_text(encoding="utf-8")
+        main_lua = (ko_dir / "main.lua").read_text(encoding="utf-8")
+
+        # 1. Every ace_bt_cli invocation must exit cleanly via `echo exit` (prevents 1MB EOF stdout flood)
+        self.assertIn("echo exit", bt_lua)
+        self.assertEqual(bt_lua.count("ace_bt_cli"), 2)  # comment + runAceBtCli helper only
+
+        # 2. Pair must clear stale bonds to avoid ACE_STATUS_ALREADY_BONDED (-1507)
+        self.assertIn("_isBonded", bt_lua)
+        self.assertIn("1507", bt_lua)
+
+        # 3. Scan & pair UI must repaint immediately and force full EPD refresh on close
+        self.assertIn("UIManager:forceRePaint()", ui_lua)
+        self.assertIn('UIManager:setDirty("all", "full")', ui_lua)
+        self.assertIn("UIManager:scheduleIn(", ui_lua)
+
+        # 4. Reconnect must close stale Input.opened_devices entry and track sysfs_path
+        self.assertIn("Device.input.close", bridge_lua)
+        self.assertIn("sysfs_path", bt_lua)
+        self.assertIn("sysfs_path", main_lua)
+
+    def test_firmware_multihost_hardware_safety_invariants(self):
+        repo_root = Path(__file__).resolve().parent.parent
+        fw_main = (repo_root / "firmware" / "src" / "main.rs").read_text(encoding="utf-8")
+
+        # Never use power-off latch 0x0101E1F8 for BT host switch; must use silicon reset 0x010263A8
+        self.assertIn("0x0102_63A8", fw_main)
+        # Blue LED bit is 4 (not Red = 1)
+        self.assertIn("led_fn(7, 4)", fw_main)
+        # Disconnected switch guard must use 32-bit magic sentinel (NOLOAD .bss is not zero-initialized)
+        self.assertIn("BT_SWITCH_MAGIC", fw_main)
+        # Disconnect must happen before the post-save blink + hw_reset
+        disc_pos = fw_main.rindex("bt_disc()")
+        blink_pos = fw_main.rindex("blink_bt_slot(target + 1)")
+        reset_pos = fw_main.rindex("hw_reset()")
+        self.assertLess(disc_pos, blink_pos)
+        self.assertLess(blink_pos, reset_pos)
+
 
 if __name__ == "__main__":
     unittest.main()

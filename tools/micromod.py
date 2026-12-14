@@ -309,6 +309,9 @@ def build_micromod(repo_root: Path, out_dir: Path) -> tuple[Path, Path]:
     # 6. Hook BT HID RX dispatcher @ 0x0101EFAA (`06 48 00 78`) BEFORE `cmp mode, #1` skips K-Mode!
     assert fw[0x0101EFAA - BASE_ADDR : 0x0101EFAE - BASE_ADDR] == b"\x06\x48\x00\x78"
     fw[0x0101EFAA - BASE_ADDR : 0x0101EFAE - BASE_ADDR] = encode_thumb_bl(0x0101EFAA, MICROMOD_ENTRY + 8)
+    # 7. Hook BT local MAC setup @ 0x0101A790 (`bl 0x01019FC8`) -> `bl 0x0102B00C` (Multi-Host BT 1..4)
+    assert fw[0x0101A790 - BASE_ADDR : 0x0101A794 - BASE_ADDR] == encode_thumb_bl(0x0101A790, 0x01019FC8)
+    fw[0x0101A790 - BASE_ADDR : 0x0101A794 - BASE_ADDR] = encode_thumb_bl(0x0101A790, MICROMOD_ENTRY + 12)
 
     version = firmware_version(repo_root)
     out_bin = out_dir / f"micromod-{version}.bin"

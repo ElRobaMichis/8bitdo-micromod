@@ -28,6 +28,11 @@ local function runCapture(cmd)
     return out
 end
 
+local function runAceBtCli(script, timeout_s)
+    local cmd = string.format("(%s; echo exit) | timeout %d ace_bt_cli", script, timeout_s or 4)
+    return runCapture(cmd)
+end
+
 local function trim(s)
     return (s or ""):gsub("^%s+", ""):gsub("%s+$", "")
 end
@@ -58,8 +63,8 @@ function Bluetooth:isEnabled()
     if state == "1" then
         return true
     end
-    local out = runCapture("(echo radiostate; sleep 1) | timeout 2 ace_bt_cli | grep 'getRadioState'")
-    return out:match("state:1") ~= nil
+    local out = runAceBtCli("echo radiostate; sleep 1", 3)
+    return out:match("getRadioState[^\n]*state:1") ~= nil
 end
 
 --- Enable or disable Bluetooth without affecting Wi-Fi / Airplane Mode.
@@ -67,11 +72,11 @@ function Bluetooth:setEnabled(enable)
     if enable then
         self:ensureUhidAccess()
         os.execute("lipc-set-prop com.lab126.btfd BTenable 1 2>/dev/null")
-        os.execute("(echo enable; sleep 1) | timeout 3 ace_bt_cli >/dev/null 2>&1")
+        runAceBtCli("echo enable; sleep 1", 4)
         logger.info("MicroMod: Bluetooth enabled (Wi-Fi untouched)")
     else
         os.execute("lipc-set-prop com.lab126.btfd BTenable 0 2>/dev/null")
-        os.execute("(echo disable; sleep 1) | timeout 3 ace_bt_cli >/dev/null 2>&1")
+        runAceBtCli("echo disable; sleep 1", 4)
         logger.info("MicroMod: Bluetooth disabled")
     end
     return self:isEnabled()
@@ -79,7 +84,7 @@ end
 
 --- Return list of bonded Bluetooth MAC addresses.
 function Bluetooth:getBondedDevices()
-    local out = runCapture("(echo bondedlist; sleep 1) | timeout 3 ace_bt_cli")
+    local out = runAceBtCli("echo bondedlist; sleep 1", 4)
     local devices = {}
     local seen = {}
     for mac in out:gmatch("(%x%x:%x%x:%x%x:%x%x:%x%x:%x%x)") do
@@ -193,19 +198,29 @@ function Bluetooth:scanDevices(duration_s)
         self:setEnabled(true)
     end
     os.remove(BTSNOOP_PATH)
-    local cmd = string.format(
-        "(echo enableHCI; sleep 1; echo 'classic scan'; sleep %d; echo 'classic stopscan'; sleep 1; echo disableHCI; sleep 1) | timeout %d ace_bt_cli",
-        secs,
-        secs + 6
+    local script = string.format(
+        "echo enableHCI; sleep 1; echo 'classic scan'; sleep %d; echo 'classic stopscan'; sleep 1; echo disableHCI; sleep 1",
+        secs
     )
-    runCapture(cmd)
+    runAceBtCli(script, secs + 6)
     local devices = parseBtsnoopDevices(BTSNOOP_PATH)
     os.remove(BTSNOOP_PATH)
     logger.info("MicroMod: scan discovered", #devices, "device(s)")
     return devices
 end
 
+function Bluetooth:_isBonded(normalized_mac)
+    for _, mac in ipairs(self:getBondedDevices()) do
+        if mac == normalized_mac then
+            return true
+        end
+    end
+    return false
+end
+
 --- Pair a Classic Bluetooth HID device directly by MAC address.
+-- Automatically clears any stale bond for the same MAC so re-pairing never
+-- fails with ACE_STATUS_ALREADY_BONDED (-1507).
 function Bluetooth:pair(mac)
     local normalized = trim(mac):upper():gsub("%-", ":")
     if not isValidMac(normalized) then
@@ -215,14 +230,23 @@ function Bluetooth:pair(mac)
     if not self:isEnabled() then
         self:setEnabled(true)
     end
-    local cmd = string.format(
-        "(echo 'pair %s'; sleep 6) | timeout 8 ace_bt_cli",
-        normalized
-    )
-    local out = runCapture(cmd)
+    if self:_isBonded(normalized) then
+        logger.info("MicroMod: clearing stale bond before re-pairing", normalized)
+        self:unpair(normalized)
+    end
+    local script = string.format("echo 'pair %s'; sleep 6", normalized)
+    local out = runAceBtCli(script, 9)
     if out:match("state:%s*BONDED") then
         logger.info("MicroMod: bonded with", normalized)
         return true, normalized
+    end
+    if out:match("status:%s*%-1507") then
+        self:unpair(normalized)
+        out = runAceBtCli(script, 9)
+        if out:match("state:%s*BONDED") then
+            logger.info("MicroMod: bonded on retry with", normalized)
+            return true, normalized
+        end
     end
     return false, "Pairing timed out. Ensure the controller is in K-Mode pairing (fast blink)."
 end
@@ -233,8 +257,7 @@ function Bluetooth:unpair(mac)
     if not isValidMac(normalized) then
         return false, "Invalid MAC address"
     end
-    local cmd = string.format("(echo 'unpair %s'; sleep 2) | timeout 4 ace_bt_cli", normalized)
-    runCapture(cmd)
+    runAceBtCli(string.format("echo 'unpair %s'; sleep 2", normalized), 5)
     return true
 end
 
@@ -269,6 +292,7 @@ function Bluetooth:findInputDevice(custom_match)
         local vendor = (block:match("Vendor=(%x+)") or ""):lower()
         local product = (block:match("Product=(%x+)") or ""):lower()
         local event_node = block:match("H:%s*Handlers=[^\n]*(event%d+)")
+        local sysfs_path = trim(block:match("S:%s*Sysfs=([^\n]+)") or "")
 
         local is_micro = (vendor == MICRO_VENDOR and product == MICRO_PRODUCT)
         local matches_name = (needle ~= "" and name:lower():find(needle, 1, true) ~= nil)
@@ -277,6 +301,7 @@ function Bluetooth:findInputDevice(custom_match)
             return {
                 name = name,
                 event_path = "/dev/input/" .. event_node,
+                sysfs_path = sysfs_path,
                 hidraw_path = self:findHidrawDevice(),
                 vendor = vendor,
                 product = product,

@@ -243,17 +243,17 @@ fn switch_bt_host(target: u8) {
             BT_NVRAM_SIZE as u32,
         );
 
-        // Visual feedback: blink BLUE LED 1..4 times for BT 1..4 before rebooting
-        blink_bt_slot(target + 1);
-
-        // Clean HCI disconnect + YC3121-L full silicon reset (0x010263A8: resets both Cortex-M0
-        // and Bluetooth baseband core identically to a power cycle, without powering off):
+        // Clean HCI disconnect first so the old host releases the link immediately,
+        // then blink BLUE LED 1..4 times for BT 1..4, then YC3121-L full silicon
+        // reset (0x010263A8: resets both Cortex-M0 and Bluetooth baseband core
+        // identically to a power cycle, without powering off):
         let delay: extern "C" fn(u32) = core::mem::transmute(DELAY_TICKS_FN);
         if read_u8(BT_CONN_STATE_ADDR) == 2 {
             let bt_disc: extern "C" fn() = core::mem::transmute(BT_DISCONNECT_FN);
             bt_disc();
             delay(15);
         }
+        blink_bt_slot(target + 1);
         let hw_reset: extern "C" fn() -> ! = core::mem::transmute(HW_CHIP_RESET_FN);
         hw_reset();
     }

@@ -1293,3 +1293,116 @@ fn prop_multihost_bt_vault_and_switch_keycodes() {
         Some(1)
     );
 }
+
+#[test]
+fn prop_multihost_bt_mac_offset_produces_four_distinct_macs_for_every_base() {
+    for base in 0u8..=255u8 {
+        let mut seen = [false; 256];
+        for slot in 0u8..4u8 {
+            let mac0 = base.wrapping_add(slot);
+            assert!(
+                !seen[mac0 as usize],
+                "slot {} collided with another slot for base MAC byte 0x{:02X}",
+                slot, base
+            );
+            seen[mac0 as usize] = true;
+        }
+    }
+}
+
+#[test]
+fn prop_multihost_bt_vault_random_switch_sequence_preserves_every_slot() {
+    let mut rng = Rng::new(0xB740_5107);
+    let mut vault = engine::BtHostStore::new();
+
+    // Expected model for each of the 4 slots
+    let mut expected_k = [[0u8; engine::BT_KREC_SIZE]; 4];
+    let mut expected_nv = [[0u8; engine::BT_NVRAM_SIZE]; 4];
+    let mut k_live = [0u8; engine::BT_KREC_SIZE];
+    let mut nv_live = [0u8; engine::BT_NVRAM_SIZE];
+
+    // Seed initial slot 0 with distinct data
+    for b in &mut k_live {
+        *b = (rng.next_u64() & 0xFF) as u8;
+    }
+    for b in &mut nv_live {
+        *b = (rng.next_u64() & 0xFF) as u8;
+    }
+    expected_k[0] = k_live;
+    expected_nv[0] = nv_live;
+
+    for _ in 0..200 {
+        let target = (rng.next_u64() % 6) as u8; // includes invalid slots 4, 5
+        let prev = vault.active_slot;
+        // Mutate live data before switching to simulate fresh pairing on current slot
+        if (rng.next_u64() & 3) == 0 {
+            k_live[0] = (rng.next_u64() & 0xFF) as u8;
+            nv_live[0] = (rng.next_u64() & 0xFF) as u8;
+            expected_k[prev as usize] = k_live;
+            expected_nv[prev as usize] = nv_live;
+        }
+        let switched = vault.switch_slot(target, &mut k_live, &mut nv_live);
+        if target >= 4 || target == prev {
+            assert!(!switched, "invalid or same-slot switch must return false");
+            assert_eq!(vault.active_slot, prev);
+            assert_eq!(k_live, expected_k[prev as usize]);
+            assert_eq!(nv_live, expected_nv[prev as usize]);
+        } else {
+            assert!(switched, "valid cross-slot switch must return true");
+            assert_eq!(vault.active_slot, target);
+            assert_eq!(k_live, expected_k[target as usize]);
+            assert_eq!(nv_live, expected_nv[target as usize]);
+        }
+    }
+}
+
+#[test]
+fn prop_multihost_bt_disconnected_switch_respects_layer_and_rejects_non_bt_keys() {
+    let mut rng = Rng::new(0xD15C_0B70);
+    let (masks, slots, _defaults) = micro_hw_tables();
+    let bt_codes = [
+        engine::KC_BT1,
+        engine::KC_BT2,
+        engine::KC_BT3,
+        engine::KC_BT4,
+    ];
+    let fn_mask = mask_for_slot(&slots, 10); // Star = MO(1)
+
+    for _ in 0..100 {
+        let mut l0 = [(0u8, [0u8; 4]); 16];
+        let mut l1 = [(0u8, [0u8; 4]); 16];
+        for i in 0..16 {
+            let s = slots[i];
+            l0[i] = (s, [0x04 + (i as u8), 0, 0, 0]);
+            l1[i] = (s, [0x1E + (i as u8), 0, 0, 0]);
+        }
+        // Star (slot 10) = MO(1)
+        let star_idx = slots.iter().position(|&s| s == 10).unwrap();
+        l0[star_idx] = (10, [engine::KC_MO1, 0, 0, 0]);
+
+        // Place a random BT slot on a random non-Star button on Layer 1
+        let target_slot = (rng.next_u64() % 4) as usize;
+        let btn_idx = loop {
+            let idx = (rng.next_u64() % 16) as usize;
+            if idx != star_idx {
+                break idx;
+            }
+        };
+        let btn_slot = slots[btn_idx];
+        l1[btn_idx] = (btn_slot, [bt_codes[target_slot], 0, 0, 0]);
+
+        let rec = make_record(&l0, &l1, false);
+        let btn_mask = masks[btn_idx];
+
+        // Without MO(1), pressing btn must NOT trigger BT switch
+        assert_eq!(
+            engine::detect_bt_switch_disconnected(btn_mask, &rec, &masks, &slots),
+            None
+        );
+        // With MO(1), pressing btn MUST trigger target_slot
+        assert_eq!(
+            engine::detect_bt_switch_disconnected(fn_mask | btn_mask, &rec, &masks, &slots),
+            Some(target_slot as u8)
+        );
+    }
+}

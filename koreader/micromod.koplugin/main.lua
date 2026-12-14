@@ -70,9 +70,16 @@ function MicroMod:_startReconnectWatch()
         if not self.settings:get("enabled") then
             return
         end
-        -- Lightweight check: re-attach automatically if controller wakes up mid-reading
+        -- Lightweight check: re-attach automatically if controller wakes up or
+        -- reconnects (sysfs_path increments on every BT HID reconnect even when
+        -- Linux reuses the same /dev/input/eventX node).
         local dev = self.bluetooth:findInputDevice(self.settings:get("device_name_match"))
-        if dev and (not self.device_info or self.device_info.event_path ~= dev.event_path) then
+        local changed = dev and (
+            not self.device_info
+            or self.device_info.event_path ~= dev.event_path
+            or self.device_info.sysfs_path ~= dev.sysfs_path
+        )
+        if changed then
             self:refreshConnection()
         elseif not dev and self.device_info then
             self.device_info = nil
@@ -102,8 +109,12 @@ function MicroMod:refreshConnection()
         return nil
     end
 
+    local prev = self.device_info
+    local force_reopen = (prev == nil)
+        or (prev.event_path ~= dev.event_path)
+        or (prev.sysfs_path ~= dev.sysfs_path)
     self.device_info = dev
-    self.input_bridge:attach(dev.event_path)
+    self.input_bridge:attach(dev.event_path, force_reopen)
 
     if dev.hidraw_path then
         local info = Via.probe(dev.hidraw_path)

@@ -6,6 +6,6 @@ In short: be welcoming and patient, assume good intent, criticise ideas rather t
 
 ## Reporting
 
-If someone's behaviour worries you, report it with GitHub's **Report content** option, in the `···` menu of any comment, issue or pull request, and choose to report it to the maintainers. Reports are kept confidential.
+If someone's behaviour worries you, report it to GitHub with the **Report content** option in the `···` menu of the comment, issue or pull request.
 
 Maintainers may edit or remove comments, lock conversations and block people who don't follow this code.

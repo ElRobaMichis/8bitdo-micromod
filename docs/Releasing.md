@@ -40,5 +40,4 @@ For the first publish, or a fork. The workflows expect the default branch to be 
 - **Wiki**: turn it on and create a first page by hand, since the workflow can't create the wiki. After that, `wiki.yml` replaces it with `docs/` on every change.
 - **Discussions**: turn them on; the issue forms send questions there.
 - **Private vulnerability reporting**: Settings → Security, so that `SECURITY.md` works.
-- **Reported content**: Settings → Moderation options, so that reports under the Code of Conduct reach you.
 - **Labels**: run **Labels** once from the Actions tab.

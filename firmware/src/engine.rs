@@ -41,6 +41,42 @@ pub const KC_M7: u8 = 0xCB;
 pub const NUM_MACROS: usize = 8;
 pub const MACRO_SLOT_SIZE: usize = 128;
 pub const MACRO_FLASH_MAGIC: u32 = 0x4D41_4331; // "MAC1"
+pub const EXTRA_LAYERS_FLASH_MAGIC: u32 = 0x4C59_5232; // "LYR2"
+pub const EXTRA_LAYER_SIZE: usize = 80; // 20 slots x 4 bytes
+pub const EXTRA_LAYER_COUNT: usize = 2; // Layer 2 & Layer 3
+
+/// Persistent storage for editable Layer 2 and Layer 3 (stored in Flash @ 0x01079000).
+/// Starts all-zero so Layer 2 and Layer 3 are completely empty (transparent) by default.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct ExtraLayersStore {
+    pub magic: u32,
+    pub layers: [[u8; EXTRA_LAYER_SIZE]; EXTRA_LAYER_COUNT],
+}
+
+impl ExtraLayersStore {
+    pub const fn new() -> Self {
+        Self {
+            magic: 0,
+            layers: [[0u8; EXTRA_LAYER_SIZE]; EXTRA_LAYER_COUNT],
+        }
+    }
+
+    #[inline(always)]
+    pub fn read_slot(&self, layer: u8, slot: u8) -> [u8; 4] {
+        if (layer != 2 && layer != 3) || slot >= 20 {
+            return [0; 4];
+        }
+        let idx = (layer - 2) as usize;
+        let base = (slot as usize) * 4;
+        [
+            self.layers[idx][base],
+            self.layers[idx][base + 1],
+            self.layers[idx][base + 2],
+            self.layers[idx][base + 3],
+        ]
+    }
+}
 
 pub const MACRO_OP_END: u8 = 0x00;
 pub const MACRO_OP_TEXT: u8 = 0x01; // [0x01, len, ascii...]
@@ -253,6 +289,8 @@ pub const KC_MS_SLOW: u8 = 0xDC; // Precision mouse speed (0.35x)
 pub const KC_MS_FAST: u8 = 0xDD; // Turbo mouse speed (2.0x)
 
 // QMK Layer / Tap-Hold / Macro Actions
+pub const KC_MO3: u8 = 0xEE; // Momentary Layer 3 while held
+pub const KC_TG3: u8 = 0xEF; // Toggle Layer 3 (on release)
 pub const KC_MO1: u8 = 0xF0; // Momentary Layer 1 while held
 pub const KC_TG1: u8 = 0xF1; // Toggle Layer 1 (on release)
 pub const KC_LT1: u8 = 0xF2; // Layer-Tap: [0xF2, tap_key, tap_mod, 0]
@@ -611,15 +649,22 @@ pub fn read_slot_keys(
     layer: u8,
     btn_idx: usize,
 ) -> [u8; 4] {
-    if layer == 3 {
-        let k = builtin_smarthome_layer_slot(slot);
-        if k[0] != 0 {
-            return k;
-        }
-    }
-    if layer == 2 {
-        let k = builtin_mouse_layer_slot(slot);
-        if k[0] != 0 {
+    static EMPTY_EXTRA: ExtraLayersStore = ExtraLayersStore::new();
+    read_slot_keys_with_extra(record_micro, &EMPTY_EXTRA, defaults, slot, layer, btn_idx)
+}
+
+#[inline(always)]
+pub fn read_slot_keys_with_extra(
+    record_micro: &[u8; 180],
+    extra: &ExtraLayersStore,
+    defaults: &[u8; 16],
+    slot: u8,
+    layer: u8,
+    btn_idx: usize,
+) -> [u8; 4] {
+    if (layer == 2 || layer == 3) && slot < 20 {
+        let k = extra.read_slot(layer, slot);
+        if k[0] != 0 || k[1] != 0 || k[2] != 0 || k[3] != 0 {
             return k;
         }
     }
@@ -769,6 +814,35 @@ pub fn step_with_macros(
     raw_buttons: u32,
     transport: u32,
     record_micro: &[u8; 180],
+    masks: &[u32; 16],
+    slots: &[u8; 16],
+    defaults: &[u8; 16],
+    macros: &MacroStore,
+) -> TickOutput {
+    static EMPTY_EXTRA: ExtraLayersStore = ExtraLayersStore::new();
+    step_with_extra(
+        st,
+        now,
+        raw_buttons,
+        transport,
+        record_micro,
+        &EMPTY_EXTRA,
+        masks,
+        slots,
+        defaults,
+        macros,
+    )
+}
+
+/// Full QMK-Ultra step with 4 Editable Layers (`record_micro` + `ExtraLayersStore`) and Macros.
+#[allow(clippy::too_many_arguments)]
+pub fn step_with_extra(
+    st: &mut QmkState,
+    now: u32,
+    raw_buttons: u32,
+    transport: u32,
+    record_micro: &[u8; 180],
+    extra: &ExtraLayersStore,
     masks: &[u32; 16],
     slots: &[u8; 16],
     defaults: &[u8; 16],
@@ -956,11 +1030,12 @@ pub fn step_with_macros(
     let eff_buttons = base_eff | st.key_lock_mask;
 
     // 3. Pass 1: Layer keys on Layer 0
-    // When locked in Mouse Mode (layer_locked == 2), Layer 0's MO1/TG1/LT1 are suspended
-    // so L2 = Precision, R2 = Turbo, and Star = Middle Click work cleanly!
+    // When locked on Layer 2 or Layer 3, a button with an explicit custom binding on that
+    // layer takes precedence over Layer 0's MO1/TG1/LT1; empty slots stay transparent.
     let mut mo1_active = false;
     let mut mo2_active = false;
-    let in_locked_mouse = st.layer_locked == 2;
+    let mut mo3_active = false;
+    let in_locked_extra = st.layer_locked >= 2;
     i = 0;
     while i < 16 {
         let m = masks[i];
@@ -971,15 +1046,19 @@ pub fn step_with_macros(
         } else {
             slots[i]
         };
-        let l0 = read_slot_keys(record_micro, defaults, eff_slot, 0, i);
+        let l0 = read_slot_keys_with_extra(record_micro, extra, defaults, eff_slot, 0, i);
+        let extra_has_override = in_locked_extra && {
+            let ek = extra.read_slot(st.layer_locked, eff_slot);
+            ek[0] != 0 || ek[1] != 0 || ek[2] != 0 || ek[3] != 0
+        };
 
         match l0[0] {
-            KC_MO1 if !in_locked_mouse => {
+            KC_MO1 if !extra_has_override => {
                 if down {
                     mo1_active = true;
                 }
             }
-            KC_TG1 if !in_locked_mouse => {
+            KC_TG1 if !extra_has_override => {
                 if !down
                     && was_down
                     && (st.combo_suppress_release & m) == 0
@@ -1002,7 +1081,21 @@ pub fn step_with_macros(
                     st.layer_locked = if st.layer_locked == 2 { 0 } else { 2 };
                 }
             }
-            KC_OSL1 if !in_locked_mouse => {
+            KC_MO3 => {
+                if down {
+                    mo3_active = true;
+                }
+            }
+            KC_TG3 => {
+                if !down
+                    && was_down
+                    && (st.combo_suppress_release & m) == 0
+                    && (suppressed_mask & m) == 0
+                {
+                    st.layer_locked = if st.layer_locked == 3 { 0 } else { 3 };
+                }
+            }
+            KC_OSL1 if !extra_has_override => {
                 if down && !was_down {
                     st.osl1_active = !st.osl1_active;
                 }
@@ -1012,7 +1105,7 @@ pub fn step_with_macros(
                     st.swap_hands = !st.swap_hands;
                 }
             }
-            KC_LT1 if !in_locked_mouse => {
+            KC_LT1 if !extra_has_override => {
                 let bs = &mut st.btns[i];
                 if down && !was_down {
                     bs.phase = TdPhase::Down1;
@@ -1040,10 +1133,10 @@ pub fn step_with_macros(
         i += 1;
     }
 
-    // Tri-Layer resolution: L1 + L2 active together -> Layer 3 (Smart Home / Macros!)
+    // Layer resolution: MO3 or Tri-Layer (L1 + L2) -> Layer 3, MO2 -> Layer 2, MO1/OSL1 -> Layer 1
     let l1_on = mo1_active || st.osl1_active || st.layer_locked == 1;
     let l2_on = mo2_active || st.layer_locked == 2;
-    let active_layer: u8 = if l1_on && l2_on {
+    let active_layer: u8 = if mo3_active || (l1_on && l2_on) {
         3
     } else if mo2_active {
         2
@@ -1237,15 +1330,21 @@ pub fn step_with_macros(
         } else {
             slots[i]
         };
-        let l0_k0 = read_slot_keys(record_micro, defaults, eff_slot, 0, i)[0];
-        // Skip only the active momentary layer key itself (not L0 layer keys when locked in Mouse Mode!)
+        let l0_k0 = read_slot_keys_with_extra(record_micro, extra, defaults, eff_slot, 0, i)[0];
+        let extra_has_override = in_locked_extra && {
+            let ek = extra.read_slot(st.layer_locked, eff_slot);
+            ek[0] != 0 || ek[1] != 0 || ek[2] != 0 || ek[3] != 0
+        };
+        // Skip active momentary/toggle layer keys (unless overridden on locked L2/L3)
         if (l0_k0 == KC_MO2 && mo2_active)
-            || (!in_locked_mouse && (l0_k0 == KC_MO1 || l0_k0 == KC_TG1 || l0_k0 == KC_LT1))
+            || (l0_k0 == KC_MO3 && mo3_active)
+            || (!extra_has_override && (l0_k0 == KC_MO1 || l0_k0 == KC_TG1 || l0_k0 == KC_LT1))
         {
             i += 1;
             continue;
         }
-        let keys = read_slot_keys(record_micro, defaults, eff_slot, active_layer, i);
+        let keys =
+            read_slot_keys_with_extra(record_micro, extra, defaults, eff_slot, active_layer, i);
         let bs = &mut st.btns[i];
 
         // Intercept taps while Leader Key is active
@@ -1267,7 +1366,7 @@ pub fn step_with_macros(
         }
 
         match keys[0] {
-            KC_MO1 | KC_TG1 | KC_LT1 | KC_MO2 | KC_TG2 | KC_OSL1 | KC_SWAP => {}
+            KC_MO1 | KC_TG1 | KC_LT1 | KC_MO2 | KC_TG2 | KC_MO3 | KC_TG3 | KC_OSL1 | KC_SWAP => {}
             KC_BT1 | KC_BT2 | KC_BT3 | KC_BT4 => {
                 if down && !was_down {
                     bt_switch_slot = bt_host_for_keycode(keys[0]);
@@ -1815,10 +1914,14 @@ pub const VIA_CMD_SET_BTN: u8 = 0x05;
 pub const VIA_CMD_MACRO_READ: u8 = 0x06;
 pub const VIA_CMD_MACRO_WRITE: u8 = 0x07;
 pub const VIA_CMD_MACRO_COMMIT: u8 = 0x08;
+pub const VIA_CMD_EXTRA_READ: u8 = 0x09;
+pub const VIA_CMD_EXTRA_WRITE: u8 = 0x0A;
+pub const VIA_CMD_EXTRA_COMMIT: u8 = 0x0B;
 
 pub const VIA_STATUS_BATTERY_VALID: u8 = 0x01;
 pub const VIA_STATUS_CHARGING: u8 = 0x02;
 pub const VIA_STATUS_SLOT_VALID: u8 = 0x04;
+pub const VIA_STATUS_4LAYERS: u8 = 0x08;
 
 /// Live runtime telemetry reported in `VIA_CMD_INFO` bytes 8..=10.
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
@@ -1854,6 +1957,21 @@ pub fn via_handle_packet_with_telemetry(
     macros: &mut MacroStore,
     telemetry: ViaTelemetry,
 ) -> (Option<[u8; 32]>, bool, bool) {
+    let mut dummy_extra = ExtraLayersStore::new();
+    let (rep, save_rec, save_mac, _) =
+        via_handle_packet_v2(req, record, &mut dummy_extra, macros, telemetry);
+    (rep, save_rec, save_mac)
+}
+
+/// Full Live VIA handler supporting 4 editable layers (`record` + `extra`), macros, and telemetry.
+/// Returns `(reply, should_save_record, should_save_macros, should_save_extra_layers)`.
+pub fn via_handle_packet_v2(
+    req: &[u8; 32],
+    record: &mut [u8; 180],
+    extra: &mut ExtraLayersStore,
+    macros: &mut MacroStore,
+    telemetry: ViaTelemetry,
+) -> (Option<[u8; 32]>, bool, bool, bool) {
     let cmd = req[0];
     let mut rep = [0u8; 32];
     rep[0] = cmd;
@@ -1868,7 +1986,7 @@ pub fn via_handle_packet_with_telemetry(
             rep[5] = record[0x03]; // disable_sleep
             rep[6] = record[0x58]; // stealth_led
             rep[7] = NUM_MACROS as u8;
-            let mut flags = 0u8;
+            let mut flags = VIA_STATUS_4LAYERS;
             if (1..=4).contains(&telemetry.bt_slot) {
                 rep[8] = telemetry.bt_slot;
                 flags |= VIA_STATUS_SLOT_VALID;
@@ -1881,14 +1999,14 @@ pub fn via_handle_packet_with_telemetry(
                 flags |= VIA_STATUS_CHARGING;
             }
             rep[10] = flags;
-            (Some(rep), false, false)
+            (Some(rep), false, false, false)
         }
         VIA_CMD_READ => {
             let off = req[1] as usize;
             let len = (req[2] as usize).min(24);
             if off >= 180 {
                 rep[3] = 0xFF;
-                return (Some(rep), false, false);
+                return (Some(rep), false, false, false);
             }
             let actual = len.min(180 - off);
             rep[1] = off as u8;
@@ -1898,14 +2016,14 @@ pub fn via_handle_packet_with_telemetry(
                 rep[4 + i] = record[off + i];
                 i += 1;
             }
-            (Some(rep), false, false)
+            (Some(rep), false, false, false)
         }
         VIA_CMD_WRITE => {
             let off = req[1] as usize;
             let len = (req[2] as usize).min(24);
             if off >= 180 {
                 rep[3] = 0xFF;
-                return (Some(rep), false, false);
+                return (Some(rep), false, false, false);
             }
             let actual = len.min(180 - off);
             let mut i = 0;
@@ -1916,44 +2034,55 @@ pub fn via_handle_packet_with_telemetry(
             rep[1] = off as u8;
             rep[2] = actual as u8;
             rep[3] = 0;
-            (Some(rep), false, false)
+            (Some(rep), false, false, false)
         }
         VIA_CMD_COMMIT => {
             rep[1] = 0;
-            (Some(rep), true, false)
+            (Some(rep), true, false, false)
         }
         VIA_CMD_SET_BTN => {
             let layer = req[1];
             let slot = req[2] as usize;
-            if slot >= 20 || layer > 1 {
+            if slot >= 20 || layer > 3 {
                 rep[3] = 0xFF;
-                return (Some(rep), false, false);
+                return (Some(rep), false, false, false);
             }
-            let magic = FLAG_ENABLE.to_le_bytes();
-            let mut k = 0;
-            while k < 4 {
-                record[0x04 + k] = magic[k];
-                record[0x08 + k] = magic[k];
-                if layer == 1 {
-                    record[0x5C + k] = magic[k];
-                    record[0x60 + k] = magic[k];
+            if layer >= 2 {
+                extra.magic = EXTRA_LAYERS_FLASH_MAGIC;
+                let idx = (layer - 2) as usize;
+                let base = slot * 4;
+                let mut j = 0;
+                while j < 4 {
+                    extra.layers[idx][base + j] = req[4 + j];
+                    j += 1;
                 }
-                k += 1;
-            }
-            let base = if layer == 1 {
-                0x64 + slot * 4
             } else {
-                0x0C + slot * 4
-            };
-            let mut j = 0;
-            while j < 4 {
-                record[base + j] = req[4 + j];
-                j += 1;
+                let magic = FLAG_ENABLE.to_le_bytes();
+                let mut k = 0;
+                while k < 4 {
+                    record[0x04 + k] = magic[k];
+                    record[0x08 + k] = magic[k];
+                    if layer == 1 {
+                        record[0x5C + k] = magic[k];
+                        record[0x60 + k] = magic[k];
+                    }
+                    k += 1;
+                }
+                let base = if layer == 1 {
+                    0x64 + slot * 4
+                } else {
+                    0x0C + slot * 4
+                };
+                let mut j = 0;
+                while j < 4 {
+                    record[base + j] = req[4 + j];
+                    j += 1;
+                }
             }
             rep[1] = layer;
             rep[2] = slot as u8;
             rep[3] = 0;
-            (Some(rep), false, false)
+            (Some(rep), false, false, false)
         }
         VIA_CMD_MACRO_READ => {
             let id = req[1] as usize;
@@ -1961,7 +2090,7 @@ pub fn via_handle_packet_with_telemetry(
             let len = (req[3] as usize).min(24);
             if id >= NUM_MACROS || off >= MACRO_SLOT_SIZE {
                 rep[3] = 0xFF;
-                return (Some(rep), false, false);
+                return (Some(rep), false, false, false);
             }
             let actual = len.min(MACRO_SLOT_SIZE - off);
             rep[1] = id as u8;
@@ -1972,7 +2101,7 @@ pub fn via_handle_packet_with_telemetry(
                 rep[4 + i] = macros.slots[id][off + i];
                 i += 1;
             }
-            (Some(rep), false, false)
+            (Some(rep), false, false, false)
         }
         VIA_CMD_MACRO_WRITE => {
             let id = req[1] as usize;
@@ -1980,7 +2109,7 @@ pub fn via_handle_packet_with_telemetry(
             let len = (req[3] as usize).min(24);
             if id >= NUM_MACROS || off >= MACRO_SLOT_SIZE {
                 rep[3] = 0xFF;
-                return (Some(rep), false, false);
+                return (Some(rep), false, false, false);
             }
             let actual = len.min(MACRO_SLOT_SIZE - off);
             let mut i = 0;
@@ -1991,13 +2120,57 @@ pub fn via_handle_packet_with_telemetry(
             rep[1] = id as u8;
             rep[2] = off as u8;
             rep[3] = 0;
-            (Some(rep), false, false)
+            (Some(rep), false, false, false)
         }
         VIA_CMD_MACRO_COMMIT => {
             macros.magic = MACRO_FLASH_MAGIC;
             rep[1] = 0;
-            (Some(rep), false, true)
+            (Some(rep), false, true, false)
         }
-        _ => (None, false, false),
+        VIA_CMD_EXTRA_READ => {
+            let idx = req[1] as usize;
+            let off = req[2] as usize;
+            let len = (req[3] as usize).min(24);
+            if idx >= EXTRA_LAYER_COUNT || off >= EXTRA_LAYER_SIZE {
+                rep[3] = 0xFF;
+                return (Some(rep), false, false, false);
+            }
+            let actual = len.min(EXTRA_LAYER_SIZE - off);
+            rep[1] = idx as u8;
+            rep[2] = off as u8;
+            rep[3] = actual as u8;
+            let mut i = 0;
+            while i < actual {
+                rep[4 + i] = extra.layers[idx][off + i];
+                i += 1;
+            }
+            (Some(rep), false, false, false)
+        }
+        VIA_CMD_EXTRA_WRITE => {
+            let idx = req[1] as usize;
+            let off = req[2] as usize;
+            let len = (req[3] as usize).min(24);
+            if idx >= EXTRA_LAYER_COUNT || off >= EXTRA_LAYER_SIZE {
+                rep[3] = 0xFF;
+                return (Some(rep), false, false, false);
+            }
+            let actual = len.min(EXTRA_LAYER_SIZE - off);
+            extra.magic = EXTRA_LAYERS_FLASH_MAGIC;
+            let mut i = 0;
+            while i < actual {
+                extra.layers[idx][off + i] = req[4 + i];
+                i += 1;
+            }
+            rep[1] = idx as u8;
+            rep[2] = off as u8;
+            rep[3] = 0;
+            (Some(rep), false, false, false)
+        }
+        VIA_CMD_EXTRA_COMMIT => {
+            extra.magic = EXTRA_LAYERS_FLASH_MAGIC;
+            rep[1] = 0;
+            (Some(rep), false, false, true)
+        }
+        _ => (None, false, false, false),
     }
 }

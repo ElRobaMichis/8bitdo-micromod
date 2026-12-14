@@ -4,7 +4,7 @@
  */
 
 import { MACRO_SLOT_SIZE } from '../lib/macro'
-import { RECORD_SIZE, type EditableLayer } from '../lib/record'
+import { EXTRA_LAYER_SIZE, RECORD_SIZE, type EditableLayer } from '../lib/record'
 import { TransportError, type DeviceInfo, type Progress, type Transport, type TransportKind } from './types'
 
 export const VIA_REPORT_ID = 0x05
@@ -19,6 +19,9 @@ export const CMD = {
   MACRO_READ: 0x06,
   MACRO_WRITE: 0x07,
   MACRO_COMMIT: 0x08,
+  EXTRA_READ: 0x09,
+  EXTRA_WRITE: 0x0a,
+  EXTRA_COMMIT: 0x0b,
 } as const
 
 const CHUNK = 24
@@ -147,6 +150,7 @@ export class ViaTransport implements Transport {
     const btSlot = (flags & 0x04) !== 0 && d[8] >= 1 && d[8] <= 4 ? d[8] : null
     const batteryPct = (flags & 0x01) !== 0 && d[9] >= 1 && d[9] <= 100 ? d[9] : null
     const charging = (flags & 0x02) !== 0
+    const supports4Layers = (flags & 0x08) !== 0
     return {
       kind: this.kind,
       productName: this.dev.productName || '8BitDo Micro',
@@ -156,6 +160,7 @@ export class ViaTransport implements Transport {
       btSlot,
       batteryPct,
       charging,
+      supports4Layers,
     }
   }
 
@@ -217,6 +222,32 @@ export class ViaTransport implements Transport {
 
   async commitMacros(): Promise<void> {
     await this.request([CMD.MACRO_COMMIT], (r) => r[0] === CMD.MACRO_COMMIT, 5000)
+  }
+
+  async readExtraLayer(idx: 0 | 1): Promise<Uint8Array> {
+    const out = new Uint8Array(EXTRA_LAYER_SIZE)
+    for (let off = 0; off < EXTRA_LAYER_SIZE; off += CHUNK) {
+      const len = Math.min(CHUNK, EXTRA_LAYER_SIZE - off)
+      const d = await this.request([CMD.EXTRA_READ, idx, off, len], (r) => r[0] === CMD.EXTRA_READ && r[1] === idx && r[2] === off)
+      out.set(d.subarray(4, 4 + Math.min(d[3], len)), off)
+    }
+    return out
+  }
+
+  async writeExtraLayerRange(idx: 0 | 1, offset: number, bytes: Uint8Array): Promise<void> {
+    for (let i = 0; i < bytes.length; i += CHUNK) {
+      const off = offset + i
+      const chunk = bytes.subarray(i, Math.min(i + CHUNK, bytes.length))
+      const d = await this.request(
+        [CMD.EXTRA_WRITE, idx, off, chunk.length, ...chunk],
+        (r) => r[0] === CMD.EXTRA_WRITE && r[1] === idx && r[2] === off,
+      )
+      if (d[3] === 0xff) throw new TransportError('protocol', `EXTRA_WRITE rejected for L${idx + 2}`)
+    }
+  }
+
+  async commitExtraLayers(): Promise<void> {
+    await this.request([CMD.EXTRA_COMMIT], (r) => r[0] === CMD.EXTRA_COMMIT, 4000)
   }
 
   async close(): Promise<void> {

@@ -16,9 +16,8 @@ function layerHint(t: Translator, layer: LayerIndex, record: Uint8Array): string
   const reach = elevators(record)
   const name = (id: keyof typeof BUTTON_BY_ID) => BUTTON_BY_ID[id].legend
   if (layer === 0) return t('What each button does normally.', 'Lo que hace cada botón normalmente.')
-  if (layer === 1) {
-    const r = reach.find((x) => x.layer === 1)
-    if (!r) return t('A second job for every button. No button opens it yet: pick one on Normal and give it “Fn” under Layers.', 'Una segunda función para cada botón. Aún no hay ningún botón que la abra: elige uno en Normal y dale «Fn» en Capas.')
+  const r = reach.find((x) => x.layer === layer)
+  if (r) {
     const b = name(r.id)
     const how = {
       hold: t(`while you hold ${b}`, `mientras mantienes ${b}`),
@@ -27,14 +26,27 @@ function layerHint(t: Translator, layer: LayerIndex, record: Uint8Array): string
       next: t(`for one press after ${b}`, `durante una pulsación después de ${b}`),
       lock: '',
     }[r.how]
-    return t(`A second job for every button, active ${how}. Faded buttons keep their Normal job.`, `Una segunda función para cada botón, activa ${how}. Los botones atenuados siguen haciendo lo de Normal.`)
+    return t(
+      `Custom layer ${layer}, active ${how}. Empty buttons keep their Normal job.`,
+      `Capa ${layer} personalizable, activa ${how}. Los botones vacíos mantienen su función de Normal.`,
+    )
   }
   if (layer === 2) {
-    const r = reach.find((x) => x.layer === 2)
-    const extra = r ? t(` or with ${name(r.id)}`, ` o con ${name(r.id)}`) : ''
-    return t(`The controller becomes a mouse. Turn it on with ★ + L2${extra}. Built in, not editable.`, `El mando se convierte en ratón. Actívalo con ★ + L2${extra}. Viene integrado, no se edita.`)
+    return t(
+      'Custom layer 2 (starts empty). Open it with ★ + L2, or assign a Layer 2 switch on Normal.',
+      'Capa 2 personalizable (empieza vacía). Ábrela con ★ + L2 o asigna un cambio a Capa 2 en Normal.',
+    )
   }
-  return t('Smart home shortcuts, active when Fn and Mouse are both on. Built in, not editable.', 'Atajos de domótica, activos cuando Fn y Ratón están encendidos a la vez. Viene integrado, no se edita.')
+  if (layer === 3) {
+    return t(
+      'Custom layer 3 (starts empty). Assign a Layer 3 switch on Normal, or activate Layer 1 + Layer 2 together.',
+      'Capa 3 personalizable (empieza vacía). Asigna un cambio a Capa 3 en Normal o activa Capa 1 + Capa 2 a la vez.',
+    )
+  }
+  return t(
+    'Custom layer 1 (starts empty). Pick a button on Normal and assign a Layer 1 switch under Layers.',
+    'Capa 1 personalizable (empieza vacía). Elige un botón en Normal y asigna un cambio a Capa 1 en Capas.',
+  )
 }
 
 function LayerBar() {

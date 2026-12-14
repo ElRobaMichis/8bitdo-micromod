@@ -251,13 +251,21 @@ defs.push(
     en: 'The very next button you press comes from layer 1, then it drops back automatically.',
     es: 'El siguiente botón que pulses sale de la capa 1 y luego vuelve sola a la base.',
   }),
-  LAYER(0xf4, 'MO(2)', 'Hold → Mouse', 'Momentary mouse layer', 'Capa ratón momentánea', 'layer-2', 'floor-hold', {
-    en: 'While held, the controller becomes a mouse (built-in layer 2).',
-    es: 'Mientras lo mantienes, el mando se convierte en ratón (capa 2 integrada).',
+  LAYER(0xf4, 'MO(2)', 'Hold → 2', 'Momentary layer 2', 'Capa 2 momentánea', 'layer-2', 'floor-hold', {
+    en: 'Activates layer 2 while held.',
+    es: 'Activa la capa 2 mientras lo mantienes pulsado.',
   }),
-  LAYER(0xf5, 'TG(2)', 'Toggle mouse', 'Toggle mouse layer', 'Alternar capa ratón', 'layer-2', 'floor-toggle', {
-    en: 'Tap to switch mouse mode on; tap again to switch it off.',
-    es: 'Púlsalo para activar el modo ratón; otra vez para desactivarlo.',
+  LAYER(0xf5, 'TG(2)', 'Toggle 2', 'Toggle layer 2', 'Alternar capa 2', 'layer-2', 'floor-toggle', {
+    en: 'Tap to switch layer 2 on; tap again to switch it off.',
+    es: 'Púlsalo para activar la capa 2; otra vez para desactivarla.',
+  }),
+  LAYER(0xee, 'MO(3)', 'Hold → 3', 'Momentary layer 3', 'Capa 3 momentánea', 'layer-2', 'floor-hold', {
+    en: 'Activates layer 3 while held.',
+    es: 'Activa la capa 3 mientras lo mantienes pulsado.',
+  }),
+  LAYER(0xef, 'TG(3)', 'Toggle 3', 'Toggle layer 3', 'Alternar capa 3', 'layer-2', 'floor-toggle', {
+    en: 'Tap to switch layer 3 on; tap again to switch it off.',
+    es: 'Púlsalo para activar la capa 3; otra vez para desactivarla.',
   }),
   LAYER(0xf6, 'LayerLock', 'Layer lock', 'Layer lock', 'Bloqueo de capa', 'layer-any', 'floor-lock', {
     en: 'While holding a momentary layer key, tap this to stay on that layer. Tap again to unlock.',
@@ -460,6 +468,7 @@ const ALIASES: Record<string, number> = {
   volup: 0xe9, 'vol+': 0xe9, volumeup: 0xe9, voldown: 0xea, 'vol-': 0xea, volumedown: 0xea,
   mo1: 0xf0, 'mo(1)': 0xf0, tg1: 0xf1, 'tg(1)': 0xf1, lt1: 0xf2, 'lt(1)': 0xf2, tapdance: 0xf3, td: 0xf3,
   mo2: 0xf4, 'mo(2)': 0xf4, 'mo(2) mouse': 0xf4, tg2: 0xf5, 'tg(2)': 0xf5, 'tg(2) mouse': 0xf5,
+  mo3: 0xee, 'mo(3)': 0xee, tg3: 0xef, 'tg(3)': 0xef,
   layerlock: 0xf6, llck: 0xf6, modtap: 0xf7, 'mod-tap': 0xf7, mt: 0xf7, osm: 0xf8, osl1: 0xf9, 'osl(1)': 0xf9,
   repeat: 0xfa, rep: 0xfa, keylock: 0xfb, klock: 0xfb, dmrec: 0xfc, 'dm rec': 0xfc, dmply: 0xfd, 'dm play': 0xfd,
   leader: 0xfe, lead: 0xfe, swaphands: 0xff, swap: 0xff,

@@ -4,6 +4,17 @@ All notable changes to MicroMod are listed here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-14
+
+### Firmware
+
+- **4 fully editable layers (`Normal`, `Layer 1`, `Layer 2`, `Layer 3`)**: removed hardcoded Mouse and Smart Home layer locks. Layers 1, 2, and 3 now start empty (transparent) so users decide what to put on every layer — including Mouse keys, shortcuts, media, macros, and Bluetooth host switches on any layer.
+- Added persistent `ExtraLayersStore` in Flash (`0x0107_9000`, 160 bytes for Layer 2 & Layer 3), `MO(3)` (`0xEE`) and `TG(3)` (`0xEF`) keycodes, and Live VIA commands `0x09`/`0x0A`/`0x0B` plus `layer 0..3` support in `VIA_CMD_SET_BTN`.
+
+### Installer and configurator
+
+- Unlocked `Layer 2` and `Layer 3` in the Web Configurator with live sync, undo/redo, dirty tracking, and flash save, plus `Layer 3` momentary/toggle switches under **Layers**.
+
 ## [1.3.0] - 2026-12-14
 
 ### Firmware
@@ -75,7 +86,8 @@ The first public release.
 - `micromod`, a command-line tool that configures the controller over Bluetooth LE, with presets for Anki, e-readers, drawing apps, OBS and more.
 - A Python tool to build and flash MicroMod on Windows, and a smart-home bridge for Home Assistant, Shelly and webhooks.
 
-[Unreleased]: https://github.com/ElRobaMichis/8bitdo-micromod/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/ElRobaMichis/8bitdo-micromod/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/ElRobaMichis/8bitdo-micromod/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/ElRobaMichis/8bitdo-micromod/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/ElRobaMichis/8bitdo-micromod/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/ElRobaMichis/8bitdo-micromod/compare/v1.0.0...v1.1.0

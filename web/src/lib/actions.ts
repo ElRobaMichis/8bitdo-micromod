@@ -17,7 +17,7 @@ import {
 } from './keycodes'
 import type { Slot4 } from './record'
 
-export type LayerCode = 0xf0 | 0xf1 | 0xf4 | 0xf5 | 0xf6 | 0xf9
+export type LayerCode = 0xee | 0xef | 0xf0 | 0xf1 | 0xf4 | 0xf5 | 0xf6 | 0xf9
 export type PowerCode = 0xfa | 0xfb | 0xfc | 0xfd | 0xfe | 0xff
 
 export type Action =
@@ -48,7 +48,7 @@ export function decode(s: readonly number[]): Action {
     case 0xf3: return { kind: 'tapDance', tap1: k1, tap2: k2, hold: k3 }
     case 0xf7: return { kind: 'modTap', mod: k1, tap: k2 }
     case 0xf8: return { kind: 'oneShotMod', mod: k1 }
-    case 0xf0: case 0xf1: case 0xf4: case 0xf5: case 0xf6: case 0xf9:
+    case 0xee: case 0xef: case 0xf0: case 0xf1: case 0xf4: case 0xf5: case 0xf6: case 0xf9:
       return { kind: 'layer', code: k0 as LayerCode }
     case 0xfa: case 0xfb: case 0xfc: case 0xfd: case 0xfe: case 0xff:
       return { kind: 'power', code: k0 as PowerCode }

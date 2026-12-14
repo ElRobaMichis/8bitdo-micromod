@@ -7,7 +7,8 @@ use core::arch::global_asm;
 use core::panic::PanicInfo;
 use core::ptr::{read_volatile, write_volatile};
 use engine::{
-    BtHostStore, MacroStore, QmkState, BT_HOST_MAGIC, BT_KREC_SIZE, BT_NVRAM_SIZE,
+    BtHostStore, ExtraLayersStore, MacroStore, QmkState, BT_HOST_MAGIC, BT_KREC_SIZE,
+    BT_NVRAM_SIZE, EXTRA_LAYERS_FLASH_MAGIC, EXTRA_LAYER_COUNT, EXTRA_LAYER_SIZE,
     MACRO_FLASH_MAGIC, MACRO_SLOT_SIZE, NUM_BT_HOSTS, NUM_MACROS,
 };
 
@@ -27,6 +28,7 @@ const DIRTY_FLASH_ADDR: usize = 0x0002_06E0; // u8 dirty flag checked by save_re
 const DEFAULT_KEYS_ADDR: usize = 0x0102_95F3; // 16-byte factory default K-mode keys
 const MACRO_FLASH_ADDR: usize = 0x0107_6000; // Unused 4KB flash sector for M0..M7 macros
 const BT_HOST_FLASH_ADDR: usize = 0x0107_8000; // Unused 4KB flash sector for 4-host BT vault
+const EXTRA_LAYERS_FLASH_ADDR: usize = 0x0107_9000; // Unused 4KB flash sector for editable Layer 2 & 3
 const BT_PAIR_FLASH_ADDR: usize = 0x0107_E000; // Stock 3 x 28-byte mode pairing records (K @ +56)
 const BT_NVRAM_FLASH_ADDR: usize = 0x0107_F000; // Stock 170-byte (0xAA) BTstack link-key NVRAM
 const BT_CONN_STATE_ADDR: usize = 0x0002_0682; // u8 BT connection state (2 = connected)
@@ -113,6 +115,8 @@ global_asm!(
 static mut STATE: QmkState = QmkState::new();
 static mut MACROS: MacroStore = MacroStore::new();
 static mut MACROS_INIT_MAGIC: u32 = 0;
+static mut EXTRA_LAYERS: ExtraLayersStore = ExtraLayersStore::new();
+static mut EXTRA_LAYERS_INIT_MAGIC: u32 = 0;
 static mut VIA_TX_BUF: [u8; 34] = [0u8; 34];
 static mut BT_HOSTS: BtHostStore = BtHostStore::new();
 static mut ACTIVE_BT_SLOT: u8 = 0;
@@ -153,6 +157,7 @@ pub extern "C" fn micromod_mac_hook(mac6: *mut u8) -> u32 {
         ACTIVE_BT_SLOT = 0;
         FORCE_LED_MAGIC = 0;
         BT_SWITCH_MAGIC = 0;
+        EXTRA_LAYERS_INIT_MAGIC = 0;
         if !mac6.is_null() && read_u8(MODE_VAR_ADDR) == 2 {
             let mut hdr = [0u8; 8];
             let read_fn: extern "C" fn(u32, *mut u8, u32) = core::mem::transmute(FLASH_READ_FN);
@@ -303,6 +308,48 @@ fn save_macros_to_flash(m: &MacroStore) {
     }
 }
 
+fn ensure_extra_layers_loaded() -> &'static mut ExtraLayersStore {
+    unsafe {
+        let e = &mut *(&raw mut EXTRA_LAYERS);
+        if EXTRA_LAYERS_INIT_MAGIC != 0x4C59_5233 {
+            EXTRA_LAYERS_INIT_MAGIC = 0x4C59_5233;
+            let flash_read: extern "C" fn(u32, *mut u8, u32) = core::mem::transmute(FLASH_READ_FN);
+            flash_read(
+                EXTRA_LAYERS_FLASH_ADDR as u32,
+                (e as *mut ExtraLayersStore) as *mut u8,
+                core::mem::size_of::<ExtraLayersStore>() as u32,
+            );
+            if e.magic != EXTRA_LAYERS_FLASH_MAGIC {
+                e.magic = EXTRA_LAYERS_FLASH_MAGIC;
+                let mut l = 0;
+                while l < EXTRA_LAYER_COUNT {
+                    let mut j = 0;
+                    while j < EXTRA_LAYER_SIZE {
+                        e.layers[l][j] = 0;
+                        j += 1;
+                    }
+                    l += 1;
+                }
+            }
+        }
+        e
+    }
+}
+
+fn save_extra_layers_to_flash(e: &ExtraLayersStore) {
+    unsafe {
+        let erase: extern "C" fn(u32, u32) = core::mem::transmute(FLASH_ERASE_FN);
+        let write: extern "C" fn(u32, *const u32, u32) = core::mem::transmute(FLASH_WRITE_FN);
+        erase(EXTRA_LAYERS_FLASH_ADDR as u32, 0x1000);
+        let words = (core::mem::size_of::<ExtraLayersStore>() / 4) as u32;
+        write(
+            EXTRA_LAYERS_FLASH_ADDR as u32,
+            (e as *const ExtraLayersStore) as *const u32,
+            words,
+        );
+    }
+}
+
 #[inline(always)]
 fn get_millis() -> u32 {
     unsafe {
@@ -392,6 +439,7 @@ pub extern "C" fn micromod_via_rx(buf: *const u8, len: u32) -> u32 {
                 i += 1;
             }
             let macros = ensure_macros_loaded();
+            let extra = ensure_extra_layers_loaded();
             let bt_slot = (unsafe { ACTIVE_BT_SLOT } & 0x03) + 1;
             let batt = read_u8(BATTERY_PERCENT_ADDR).min(100);
             let charging = read_u8(USB_CHARGING_ADDR) != 0;
@@ -400,8 +448,8 @@ pub extern "C" fn micromod_via_rx(buf: *const u8, len: u32) -> u32 {
                 battery_pct: batt,
                 charging,
             };
-            let (reply_opt, should_save_rec, should_save_macros) =
-                engine::via_handle_packet_with_telemetry(&req, &mut record, macros, telemetry);
+            let (reply_opt, should_save_rec, should_save_macros, should_save_extra) =
+                engine::via_handle_packet_v2(&req, &mut record, extra, macros, telemetry);
             // Copy updated record_micro back into RAM immediately (live in < 1ms!)
             i = 0;
             while i < 180 {
@@ -417,6 +465,9 @@ pub extern "C" fn micromod_via_rx(buf: *const u8, len: u32) -> u32 {
             }
             if should_save_macros {
                 save_macros_to_flash(macros);
+            }
+            if should_save_extra {
+                save_extra_layers_to_flash(extra);
             }
             if let Some(rep) = reply_opt {
                 // MUST live in static SRAM (NOT stack!) because BT_SendHidInterruptData (0x01019E52)
@@ -474,12 +525,14 @@ pub extern "C" fn micromod_qmk_report(
     }
 
     let macros = ensure_macros_loaded();
-    let out = engine::step_with_macros(
+    let extra = ensure_extra_layers_loaded();
+    let out = engine::step_with_extra(
         st,
         now,
         raw_buttons,
         transport,
         &record,
+        extra,
         &masks,
         &slots,
         &defaults,

@@ -5,23 +5,24 @@
 import { CONSTRUCTOR_ARGS, applyPaletteCode, argAccepts, decode, isConstructor, nextEmptyArg } from '../lib/actions'
 import { BUTTON_BY_ID } from '../lib/buttons'
 import { keyDef } from '../lib/keycodes'
-import { readSlot, resolveSlot, type Slot4 } from '../lib/record'
+import { readExtraSlot, readSlot, resolveSlot, type Slot4 } from '../lib/record'
 import { assignSlot, toast, useStore } from '../state/store'
 
 const tr = (en: string, es: string) => (useStore.getState().lang === 'es' ? es : en)
 
 /** Raw bytes being edited for the selected button (factory-aware on layer 0). */
 export function editSlot(): Slot4 | null {
-  const { selected, layer, record } = useStore.getState()
-  if (!selected || layer > 1) return null
+  const { selected, layer, record, extraLayers } = useStore.getState()
+  if (!selected) return null
   const slot = BUTTON_BY_ID[selected].slot
+  if (layer >= 2) return readExtraSlot(extraLayers, layer as 2 | 3, slot)
   return layer === 1 ? readSlot(record, 1, slot) : resolveSlot(record, 0, slot).keys
 }
 
 export function assignSelected(keys: Slot4) {
   const { selected, layer } = useStore.getState()
-  if (!selected || layer > 1) return
-  assignSlot(layer as 0 | 1, BUTTON_BY_ID[selected].slot, keys)
+  if (!selected) return
+  assignSlot(layer, BUTTON_BY_ID[selected].slot, keys)
 }
 
 export type ApplyResult = 'ok' | 'no-selection' | 'builtin' | 'rejected' | 'base-only'
@@ -33,7 +34,6 @@ export function applyCode(code: number): ApplyResult {
     toast({ kind: 'info', title: tr('Pick a button first', 'Primero elige un botón'), body: tr('Click a button on the drawing, then choose what it does.', 'Haz clic en un botón del dibujo y luego elige qué hace.') }, 2600)
     return 'no-selection'
   }
-  if (st.layer > 1) return 'builtin'
   const cur = editSlot()!
   const a = decode(cur)
   if (st.argTarget != null && isConstructor(a)) {
@@ -46,7 +46,7 @@ export function applyCode(code: number): ApplyResult {
     useStore.setState({ argTarget: after ? after.index : null })
     return 'ok'
   }
-  if (st.layer === 1 && keyDef(code)?.baseOnly) return 'base-only'
+  if (st.layer >= 1 && keyDef(code)?.baseOnly) return 'base-only'
   const next = applyPaletteCode(cur, code)
   assignSelected(next)
   const na = decode(next)

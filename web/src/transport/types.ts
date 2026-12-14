@@ -16,6 +16,8 @@ export interface DeviceInfo {
   batteryPct?: number | null
   /** Whether USB charging is active. */
   charging?: boolean
+  /** Whether the firmware supports editable Layer 2 and Layer 3 via Live VIA. */
+  supports4Layers?: boolean
 }
 
 export type SyncPhase = 'handshake' | 'config' | 'macros' | 'write' | 'commit'
@@ -42,6 +44,9 @@ export interface Transport {
   readMacro?(id: number): Promise<Uint8Array>
   writeMacroRange?(id: number, offset: number, bytes: Uint8Array): Promise<void>
   commitMacros?(): Promise<void>
+  readExtraLayer?(idx: 0 | 1): Promise<Uint8Array>
+  writeExtraLayerRange?(idx: 0 | 1, offset: number, bytes: Uint8Array): Promise<void>
+  commitExtraLayers?(): Promise<void>
 
   // Stock BLE: whole-record write + save
   writeRecordAndSave?(rec: Uint8Array, onProgress?: (p: Progress) => void): Promise<void>

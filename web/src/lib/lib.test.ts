@@ -6,7 +6,7 @@ import { codeToName, KEYCODES, nameToCode } from './keycodes'
 import { decodeMacro, encodeMacro, stepId, totalBytes, unsupportedChars } from './macro'
 import { PRESETS, presetRecord } from './presets'
 import { exportProfile, importProfile } from './profile'
-import { diffRanges, isCustomEnabled, materializeFactory, readSlot, resolveSlot, writeSlot, emptyRecord } from './record'
+import { diffRanges, emptyExtraLayers, emptyRecord, isCustomEnabled, materializeFactory, readSlot, resolveSlot, writeExtraSlot, writeSlot } from './record'
 import { viaHandle } from '../transport/sim'
 import { buildPacket } from '../transport/ble'
 
@@ -44,14 +44,19 @@ describe('record', () => {
     expect(readSlot(edited, 0, 1)).toEqual([0x0d, 0, 0, 0]) // B keeps J
     expect(materializeFactory(edited)).toBe(edited)
   })
-  it('layer 1 falls through when empty, built-in layers override', () => {
+  it('layers 1, 2, and 3 fall through when empty and override when bound', () => {
     let rec = writeSlot(emptyRecord(), 0, 0, [0x04, 0, 0, 0])
-    expect(resolveSlot(rec, 1, 0)).toEqual({ keys: [0x04, 0, 0, 0], source: 'fallthrough' })
+    let extra = emptyExtraLayers()
+    expect(resolveSlot(rec, 1, 0, extra)).toEqual({ keys: [0x04, 0, 0, 0], source: 'fallthrough' })
+    expect(resolveSlot(rec, 2, 0, extra)).toEqual({ keys: [0x04, 0, 0, 0], source: 'fallthrough' })
+    expect(resolveSlot(rec, 3, 0, extra)).toEqual({ keys: [0x04, 0, 0, 0], source: 'fallthrough' })
     rec = writeSlot(rec, 1, 0, [0x05, 0, 0, 0])
-    expect(resolveSlot(rec, 1, 0).source).toBe('layer1')
-    expect(resolveSlot(rec, 2, 0).keys[0]).toBe(0xd5) // mouse layer: A = left click
-    expect(resolveSlot(rec, 3, 0).keys).toEqual([0xe0, 0xe1, 0xe2, 0x68])
-    expect(resolveSlot(rec, 3, 4).source).toBe('fallthrough') // L not used by smart home → layer 0
+    expect(resolveSlot(rec, 1, 0, extra).source).toBe('layer1')
+    extra = writeExtraSlot(extra, 2, 0, [0xd5, 0, 0, 0])
+    extra = writeExtraSlot(extra, 3, 0, [0xe0, 0xe1, 0xe2, 0x68])
+    expect(resolveSlot(rec, 2, 0, extra)).toEqual({ keys: [0xd5, 0, 0, 0], source: 'layer2' })
+    expect(resolveSlot(rec, 3, 0, extra)).toEqual({ keys: [0xe0, 0xe1, 0xe2, 0x68], source: 'layer3' })
+    expect(resolveSlot(rec, 3, 4, extra).source).toBe('fallthrough')
   })
   it('diffRanges coalesces nearby bytes and respects chunk size', () => {
     const a = new Uint8Array(180)
@@ -139,8 +144,8 @@ describe('simulated VIA firmware', () => {
     const r = new Uint8Array(32)
     r.set([0x01])
     const info = viaHandle(r, rec, macros).reply!
-    expect([...info.slice(0, 5)]).toEqual([1, 0x4d, 0x4d, 1, 3])
-    expect([...info.slice(8, 11)]).toEqual([1, 86, 0x05])
+    expect([...info.slice(0, 5)]).toEqual([1, 0x4d, 0x4d, 1, 4])
+    expect([...info.slice(8, 11)]).toEqual([1, 86, 0x0d])
   })
 })
 

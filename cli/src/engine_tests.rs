@@ -567,14 +567,31 @@ fn prop_mouse_kinetic_mode_accelerates_and_decays_over_bt_report_id_02() {
     let a = mask_for_slot(&slots, 0);
     let l2 = mask_for_slot(&slots, 6);
     let rec = make_record(&[(6, [engine::KC_MO2, 0, 0, 0])], &[], false);
+    // User configures Mouse keys freely on Layer 2
+    let mut extra = engine::ExtraLayersStore::new();
+    extra.layers[0][14 * 4] = engine::KC_MS_UP;
+    extra.layers[0][17 * 4] = engine::KC_MS_RIGHT;
+    extra.layers[0][0] = engine::KC_MS_BTN1;
+    let macros = engine::MacroStore::new();
     let mut st = QmkState::new();
 
-    // Hold L2 (MO2 -> Built-in Mouse Layer) + Right -> vx should accelerate monotonically > 0
+    // Hold L2 (MO2 -> Layer 2) + Right -> vx should accelerate monotonically > 0
     let mut prev_vx = 0i16;
     let mut max_dx = 0i8;
     let mut t = 1000u32;
     for _ in 0..12 {
-        let o = step(&mut st, t, l2 | right, 2, &rec, &masks, &slots, &defaults);
+        let o = engine::step_with_extra(
+            &mut st,
+            t,
+            l2 | right,
+            2,
+            &rec,
+            &extra,
+            &masks,
+            &slots,
+            &defaults,
+            &macros,
+        );
         assert_eq!(o.report_len, 7, "BT Mouse report must be 7 bytes");
         assert_eq!(o.report[0], 0xA1);
         assert_eq!(o.report[1], 0x02, "BT Mouse must use Report ID 0x02");
@@ -598,29 +615,33 @@ fn prop_mouse_kinetic_mode_accelerates_and_decays_over_bt_report_id_02() {
     // Release Right -> kinetic inertia must decay smoothly back to 0
     for _ in 0..20 {
         t += 15;
-        step(&mut st, t, l2, 2, &rec, &masks, &slots, &defaults);
+        engine::step_with_extra(
+            &mut st, t, l2, 2, &rec, &extra, &masks, &slots, &defaults, &macros,
+        );
     }
     assert_eq!(
         st.mouse_vx, 0,
         "Kinetic velocity must decay cleanly to 0 after release"
     );
 
-    // Left click (A on Mouse Layer) -> button bit 0x01
-    let o_click = step(
+    // Left click (A on Layer 2) -> button bit 0x01
+    let o_click = engine::step_with_extra(
         &mut st,
         t + 15,
         l2 | a | up,
         2,
         &rec,
+        &extra,
         &masks,
         &slots,
         &defaults,
+        &macros,
     );
     assert_eq!(o_click.report[1], 0x02);
     assert_eq!(
         o_click.report[2] & 0x01,
         0x01,
-        "A on Mouse Layer must press Left Click"
+        "A on Layer 2 must press Left Click"
     );
 }
 
@@ -770,20 +791,25 @@ fn prop_leader_key_and_tri_layer_smarthome_and_swap_hands_and_secure_lock() {
     assert_eq!(o.report[2], 0x07, "Garage trigger must hold Ctrl+Shift+Alt");
     assert_eq!(o.report[4], 0x6B, "Garage trigger must send F16");
 
-    // 3. Tri-Layer (L2=MO1 + R2=MO2) + Up -> Smart Home F17!
+    // 3. Tri-Layer (L2=MO1 + R2=MO2) + Up -> user-configured Layer 3 F17!
+    let mut extra = engine::ExtraLayersStore::new();
+    extra.layers[1][14 * 4..14 * 4 + 4].copy_from_slice(&[0xE0, 0xE1, 0xE2, 0x6C]);
+    let macros = engine::MacroStore::new();
     let mut st = QmkState::new();
-    let o = step(
+    let o = engine::step_with_extra(
         &mut st,
         2000,
         l2 | r2 | up,
         2,
         &rec,
+        &extra,
         &masks,
         &slots,
         &defaults,
+        &macros,
     );
     assert_eq!(o.report[2], 0x07);
-    assert_eq!(o.report[4], 0x6C, "Tri-Layer Up must send Smart Home F17");
+    assert_eq!(o.report[4], 0x6C, "Tri-Layer Up must send Layer 3 F17");
 
     // 4. Key Override: Shift + Backspace -> Delete (0x4C) without Shift
     let mut st = QmkState::new();
@@ -837,26 +863,61 @@ fn prop_locked_mouse_mode_l2_slow_r2_fast_and_star_middle_click_do_not_exit() {
         &[],
         false,
     );
+    // User configures Mouse keys on Layer 2
+    let mut extra = engine::ExtraLayersStore::new();
+    extra.layers[0][17 * 4] = engine::KC_MS_RIGHT;
+    extra.layers[0][6 * 4] = engine::KC_MS_SLOW;
+    extra.layers[0][7 * 4] = engine::KC_MS_FAST;
+    extra.layers[0][12 * 4] = engine::KC_MS_BTN3;
+    let macros = engine::MacroStore::new();
     let mut st = QmkState::new();
 
-    // Enter locked Mouse Mode via Star + L2 (400 ms)
-    step(&mut st, 1000, star | l2, 2, &rec, &masks, &slots, &defaults);
-    step(&mut st, 1450, star | l2, 2, &rec, &masks, &slots, &defaults);
-    step(&mut st, 1500, 0, 2, &rec, &masks, &slots, &defaults);
-    assert_eq!(st.layer_locked, 2, "Star+L2 must lock Mouse Mode (layer 2)");
+    // Enter locked Layer 2 via Star + L2 (400 ms)
+    engine::step_with_extra(
+        &mut st,
+        1000,
+        star | l2,
+        2,
+        &rec,
+        &extra,
+        &masks,
+        &slots,
+        &defaults,
+        &macros,
+    );
+    engine::step_with_extra(
+        &mut st,
+        1450,
+        star | l2,
+        2,
+        &rec,
+        &extra,
+        &masks,
+        &slots,
+        &defaults,
+        &macros,
+    );
+    engine::step_with_extra(
+        &mut st, 1500, 0, 2, &rec, &extra, &masks, &slots, &defaults, &macros,
+    );
+    assert_eq!(st.layer_locked, 2, "Star+L2 must lock Layer 2");
 
-    // 1. Pressing Star in Mouse Mode must send Middle Click (bit 0x04) and STAY in Mouse Mode!
-    let o_mid = step(&mut st, 1600, star, 2, &rec, &masks, &slots, &defaults);
+    // 1. Pressing Star on Layer 2 must send Middle Click (bit 0x04) and STAY on Layer 2!
+    let o_mid = engine::step_with_extra(
+        &mut st, 1600, star, 2, &rec, &extra, &masks, &slots, &defaults, &macros,
+    );
     assert_eq!(o_mid.report[1], 0x02);
     assert_eq!(
         o_mid.report[2] & 0x04,
         0x04,
-        "Star in Mouse Mode must press Middle Click"
+        "Star on Layer 2 must press Middle Click"
     );
-    step(&mut st, 1650, 0, 2, &rec, &masks, &slots, &defaults);
+    engine::step_with_extra(
+        &mut st, 1650, 0, 2, &rec, &extra, &masks, &slots, &defaults, &macros,
+    );
     assert_eq!(
         st.layer_locked, 2,
-        "Releasing Star in Mouse Mode must NOT exit Mouse Mode!"
+        "Releasing Star on Layer 2 must NOT exit Layer 2!"
     );
 
     // 2. Compare steady-state velocity: L2 (Slow) < Normal < R2 (Fast)
@@ -864,15 +925,17 @@ fn prop_locked_mouse_mode_l2_slow_r2_fast_and_star_middle_click_do_not_exit() {
         let mut s = st.clone();
         let mut t = 2000u32;
         for _ in 0..25 {
-            step(
+            engine::step_with_extra(
                 &mut s,
                 t,
                 right | extra_mask,
                 2,
                 &rec,
+                &extra,
                 &masks,
                 &slots,
                 &defaults,
+                &macros,
             );
             t += 15;
         }
@@ -1450,7 +1513,180 @@ fn prop_via_info_telemetry_encodes_slot_battery_and_charging_flags() {
                     assert_eq!(flags & engine::VIA_STATUS_BATTERY_VALID, 0);
                 }
                 assert_eq!((flags & engine::VIA_STATUS_CHARGING) != 0, charging);
+                assert_ne!(flags & engine::VIA_STATUS_4LAYERS, 0);
             }
         }
     }
+}
+
+#[test]
+fn prop_four_editable_layers_default_empty_and_via_sync() {
+    let (masks, slots, defaults) = micro_hw_tables();
+    let a = mask_for_slot(&slots, 0);
+    let b = mask_for_slot(&slots, 1);
+    let l2 = mask_for_slot(&slots, 6);
+    let r2 = mask_for_slot(&slots, 7);
+
+    // Layer 0: A='A'(0x04), B='B'(0x05), L2=MO(2), R2=MO(3). Layers 1, 2, 3 start empty!
+    let mut rec = make_record(
+        &[
+            (0, [0x04, 0, 0, 0]),
+            (1, [0x05, 0, 0, 0]),
+            (6, [engine::KC_MO2, 0, 0, 0]),
+            (7, [engine::KC_MO3, 0, 0, 0]),
+        ],
+        &[],
+        false,
+    );
+    let mut extra = engine::ExtraLayersStore::new();
+    let mut macros = engine::MacroStore::new();
+    let mut st = QmkState::new();
+
+    // Empty Layer 2 & Layer 3 fall through cleanly to Layer 0 (no hardcoded Mouse/SmartHome!)
+    let o_l2 = engine::step_with_extra(
+        &mut st,
+        1000,
+        l2 | a,
+        2,
+        &rec,
+        &extra,
+        &masks,
+        &slots,
+        &defaults,
+        &macros,
+    );
+    assert_eq!(
+        o_l2.report[1], 0x01,
+        "Empty Layer 2 must fall through to Layer 0 keyboard key"
+    );
+    assert_eq!(o_l2.report[4], 0x04);
+    engine::step_with_extra(
+        &mut st, 1020, 0, 2, &rec, &extra, &masks, &slots, &defaults, &macros,
+    );
+
+    let o_l3 = engine::step_with_extra(
+        &mut st,
+        1040,
+        r2 | b,
+        2,
+        &rec,
+        &extra,
+        &masks,
+        &slots,
+        &defaults,
+        &macros,
+    );
+    assert_eq!(
+        o_l3.report[1], 0x01,
+        "Empty Layer 3 must fall through to Layer 0 keyboard key"
+    );
+    assert_eq!(o_l3.report[4], 0x05);
+    engine::step_with_extra(
+        &mut st, 1060, 0, 2, &rec, &extra, &masks, &slots, &defaults, &macros,
+    );
+
+    // Edit Layer 2 slot 0 = 'X'(0x1B) and Layer 3 slot 1 = 'Y'(0x1C) via Live VIA SET_BTN
+    let mut req = [0u8; 32];
+    req[0] = engine::VIA_CMD_SET_BTN;
+    req[1] = 2;
+    req[2] = 0;
+    req[4] = 0x1B;
+    let (rep2, _, _, _) = engine::via_handle_packet_v2(
+        &req,
+        &mut rec,
+        &mut extra,
+        &mut macros,
+        engine::ViaTelemetry::default(),
+    );
+    assert_eq!(rep2.unwrap()[3], 0);
+
+    req[1] = 3;
+    req[2] = 1;
+    req[4] = 0x1C;
+    let (rep3, _, _, _) = engine::via_handle_packet_v2(
+        &req,
+        &mut rec,
+        &mut extra,
+        &mut macros,
+        engine::ViaTelemetry::default(),
+    );
+    assert_eq!(rep3.unwrap()[3], 0);
+
+    // Now Layer 2 + A -> 'X', Layer 3 + B -> 'Y', while unbound Layer 2 + B still falls through to 'B'
+    let o_l2_x = engine::step_with_extra(
+        &mut st,
+        1100,
+        l2 | a,
+        2,
+        &rec,
+        &extra,
+        &masks,
+        &slots,
+        &defaults,
+        &macros,
+    );
+    assert_eq!(o_l2_x.report[4], 0x1B);
+    engine::step_with_extra(
+        &mut st, 1120, 0, 2, &rec, &extra, &masks, &slots, &defaults, &macros,
+    );
+
+    let o_l3_y = engine::step_with_extra(
+        &mut st,
+        1140,
+        r2 | b,
+        2,
+        &rec,
+        &extra,
+        &masks,
+        &slots,
+        &defaults,
+        &macros,
+    );
+    assert_eq!(o_l3_y.report[4], 0x1C);
+    engine::step_with_extra(
+        &mut st, 1160, 0, 2, &rec, &extra, &masks, &slots, &defaults, &macros,
+    );
+
+    let o_l2_b = engine::step_with_extra(
+        &mut st,
+        1180,
+        l2 | b,
+        2,
+        &rec,
+        &extra,
+        &masks,
+        &slots,
+        &defaults,
+        &macros,
+    );
+    assert_eq!(
+        o_l2_b.report[4], 0x05,
+        "Unbound slot on Layer 2 must remain transparent"
+    );
+
+    // Verify VIA_CMD_EXTRA_READ and VIA_CMD_EXTRA_COMMIT
+    let mut r_req = [0u8; 32];
+    r_req[0] = engine::VIA_CMD_EXTRA_READ;
+    r_req[1] = 0; // Layer 2
+    r_req[2] = 0;
+    r_req[3] = 4;
+    let (r_rep, _, _, _) = engine::via_handle_packet_v2(
+        &r_req,
+        &mut rec,
+        &mut extra,
+        &mut macros,
+        engine::ViaTelemetry::default(),
+    );
+    assert_eq!(r_rep.unwrap()[4], 0x1B);
+
+    let mut c_req = [0u8; 32];
+    c_req[0] = engine::VIA_CMD_EXTRA_COMMIT;
+    let (_, _, _, save_extra) = engine::via_handle_packet_v2(
+        &c_req,
+        &mut rec,
+        &mut extra,
+        &mut macros,
+        engine::ViaTelemetry::default(),
+    );
+    assert!(save_extra);
 }

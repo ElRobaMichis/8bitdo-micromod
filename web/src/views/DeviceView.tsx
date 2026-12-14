@@ -115,7 +115,7 @@ export function DeviceView() {
         <section className={s.card}>
           <h3>{t('Built-in combos', 'Combinaciones integradas')}</h3>
           <p className={s.cardSub}>{t('These always work with MicroMod, whatever your buttons do.', 'Funcionan siempre con MicroMod, hagan lo que hagan tus botones.')}</p>
-          <Row title={t('Mouse mode on / off', 'Modo ratón encendido / apagado')}>
+          <Row title={t('Layer 2 on / off', 'Capa 2 encendida / apagada')}>
             <Combo keys={['Star', 'L2']} />
           </Row>
           <Row title={t('Swap hands (mirror left ↔ right)', 'Cambiar de mano (izquierda ↔ derecha)')}>

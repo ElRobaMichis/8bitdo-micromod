@@ -7,11 +7,14 @@ import {
   OFF_DISABLE_SLEEP,
   OFF_STEALTH,
   diffRanges,
+  emptyExtraLayers,
   equalBytes,
   materializeFactory,
   setByte,
+  writeExtraSlot,
   writeSlot,
   type EditableLayer,
+  type ExtraLayers,
   type LayerIndex,
   type Slot4,
 } from '../lib/record'
@@ -38,6 +41,7 @@ export interface Toast {
 
 interface Snapshot {
   record: Uint8Array
+  extraLayers: ExtraLayers
   macros: Uint8Array[]
   key?: string
   at: number
@@ -53,6 +57,9 @@ export interface StoreState {
   record: Uint8Array
   deviceRam: Uint8Array | null
   deviceFlash: Uint8Array | null
+  extraLayers: ExtraLayers
+  extraRam: ExtraLayers | null
+  extraFlash: ExtraLayers | null
   macros: Uint8Array[]
   macroRam: Uint8Array[] | null
   macroFlash: Uint8Array[] | null
@@ -108,6 +115,9 @@ export const useStore = create<StoreState>()(
         record: new Uint8Array(180),
         deviceRam: null,
         deviceFlash: null,
+        extraLayers: emptyExtraLayers(),
+        extraRam: null,
+        extraFlash: null,
         macros: emptyMacros(),
         macroRam: null,
         macroFlash: null,
@@ -216,6 +226,10 @@ export async function connect(kind: TransportKind, device?: HIDDevice) {
     set({ status: 'syncing', progress: { phase: 'handshake', done: 0, total: 1 } })
     const info = await transport.info()
     const rec = await transport.readRecord((p) => set({ progress: p }))
+    let extraLayers = emptyExtraLayers()
+    if (info.supports4Layers && transport.readExtraLayer) {
+      extraLayers = [await transport.readExtraLayer(0), await transport.readExtraLayer(1)]
+    }
     let macros: Uint8Array[] = emptyMacros()
     if (transport.supportsMacros && transport.readMacro) {
       macros = []
@@ -239,6 +253,9 @@ export async function connect(kind: TransportKind, device?: HIDDevice) {
       record: rec.slice(),
       deviceRam: transport.live ? rec.slice() : null,
       deviceFlash: rec.slice(),
+      extraLayers: [extraLayers[0].slice(), extraLayers[1].slice()],
+      extraRam: info.supports4Layers ? [extraLayers[0].slice(), extraLayers[1].slice()] : null,
+      extraFlash: info.supports4Layers ? [extraLayers[0].slice(), extraLayers[1].slice()] : null,
       macros: macros.map((m) => m.slice()),
       macroRam: transport.supportsMacros ? macros.map((m) => m.slice()) : null,
       macroFlash: transport.supportsMacros ? macros.map((m) => m.slice()) : null,
@@ -266,7 +283,7 @@ export async function disconnect() {
   const t = get().transport
   detach?.()
   detach = null
-  set({ transport: null, info: null, status: 'idle', deviceRam: null, deviceFlash: null, macroRam: null, macroFlash: null, past: [], future: [], selected: null, listen: false })
+  set({ transport: null, info: null, status: 'idle', deviceRam: null, deviceFlash: null, extraLayers: emptyExtraLayers(), extraRam: null, extraFlash: null, macroRam: null, macroFlash: null, past: [], future: [], selected: null, listen: false })
   await t?.close().catch(() => undefined)
 }
 
@@ -278,12 +295,19 @@ export async function reloadFromDevice() {
   try {
     const info = await t.info()
     const rec = await t.readRecord((p) => set({ progress: p }))
+    let extraLayers = emptyExtraLayers()
+    if (info.supports4Layers && t.readExtraLayer) {
+      extraLayers = [await t.readExtraLayer(0), await t.readExtraLayer(1)]
+    }
     const macros = t.supportsMacros && t.readMacro ? await Promise.all(Array.from({ length: MACRO_COUNT }, (_, i) => t.readMacro!(i))) : get().macros
     set({
       info,
       record: rec.slice(),
       deviceRam: t.live ? rec.slice() : null,
       deviceFlash: rec.slice(),
+      extraLayers: [extraLayers[0].slice(), extraLayers[1].slice()],
+      extraRam: info.supports4Layers ? [extraLayers[0].slice(), extraLayers[1].slice()] : null,
+      extraFlash: info.supports4Layers ? [extraLayers[0].slice(), extraLayers[1].slice()] : null,
       macros: macros.map((m) => m.slice()),
       macroRam: t.supportsMacros ? macros.map((m) => m.slice()) : null,
       macroFlash: t.supportsMacros ? macros.map((m) => m.slice()) : null,
@@ -303,7 +327,7 @@ export async function reloadFromDevice() {
 // ---------------------------------------------------------------------------
 function snapshot(key?: string): Snapshot {
   const s = get()
-  return { record: s.record, macros: s.macros, key, at: Date.now() }
+  return { record: s.record, extraLayers: [s.extraLayers[0].slice(), s.extraLayers[1].slice()], macros: s.macros, key, at: Date.now() }
 }
 
 function pushHistory(key?: string) {
@@ -320,7 +344,7 @@ export function undo() {
   const s = get()
   const prev = s.past[s.past.length - 1]
   if (!prev) return
-  set({ past: s.past.slice(0, -1), future: [snapshot(), ...s.future], record: prev.record, macros: prev.macros })
+  set({ past: s.past.slice(0, -1), future: [snapshot(), ...s.future], record: prev.record, extraLayers: prev.extraLayers, macros: prev.macros })
   scheduleSync()
 }
 
@@ -328,7 +352,7 @@ export function redo() {
   const s = get()
   const next = s.future[0]
   if (!next) return
-  set({ future: s.future.slice(1), past: [...s.past, snapshot()], record: next.record, macros: next.macros })
+  set({ future: s.future.slice(1), past: [...s.past, snapshot()], record: next.record, extraLayers: next.extraLayers, macros: next.macros })
   scheduleSync()
 }
 
@@ -336,8 +360,17 @@ export function redo() {
 // Edits
 // ---------------------------------------------------------------------------
 export function assignSlot(layer: EditableLayer, slot: number, keys: Slot4) {
+  if (layer >= 2) {
+    const { extraLayers } = get()
+    const next = writeExtraSlot(extraLayers, layer as 2 | 3, slot, keys)
+    if (equalBytes(next[0], extraLayers[0]) && equalBytes(next[1], extraLayers[1])) return
+    pushHistory()
+    set({ extraLayers: next })
+    scheduleSync()
+    return
+  }
   const { record } = get()
-  const next = writeSlot(record, layer, slot, keys)
+  const next = writeSlot(record, layer as 0 | 1, slot, keys)
   if (equalBytes(next, record)) return
   pushHistory()
   set({ record: next })
@@ -374,7 +407,11 @@ export function revertToSaved() {
   const s = get()
   if (!s.deviceFlash) return
   pushHistory()
-  set({ record: s.deviceFlash.slice(), ...(s.macroFlash ? { macros: s.macroFlash.map((m) => m.slice()) } : {}) })
+  set({
+    record: s.deviceFlash.slice(),
+    ...(s.extraFlash ? { extraLayers: [s.extraFlash[0].slice(), s.extraFlash[1].slice()] } : {}),
+    ...(s.macroFlash ? { macros: s.macroFlash.map((m) => m.slice()) } : {}),
+  })
   scheduleSync()
 }
 
@@ -469,6 +506,27 @@ async function flushSync() {
         }
       }
 
+      // Extra editable layers (Layer 2 & Layer 3)
+      if (t.writeExtraLayerRange && s.extraRam) {
+        const eram: ExtraLayers = [s.extraRam[0].slice(), s.extraRam[1].slice()]
+        let touched = false
+        for (const idx of [0, 1] as const) {
+          const want = get().extraLayers[idx]
+          for (const r of diffRanges(eram[idx], want, 24, 2)) {
+            const bytes = want.slice(r.offset, r.offset + r.length)
+            set((st) => ({ inflight: st.inflight + 1 }))
+            try {
+              await t.writeExtraLayerRange(idx, r.offset, bytes)
+              eram[idx].set(bytes, r.offset)
+              touched = true
+            } finally {
+              set((st) => ({ inflight: st.inflight - 1 }))
+            }
+          }
+        }
+        if (touched) set({ extraRam: eram, lastAckAt: Date.now() })
+      }
+
       // Macros
       if (t.supportsMacros && t.writeMacroRange && s.macroRam) {
         const mram = s.macroRam.map((m) => m.slice())
@@ -507,6 +565,7 @@ async function flushSync() {
 export function isDirty(s: StoreState = get()): boolean {
   if (!s.deviceFlash) return false
   if (!equalBytes(s.record, s.deviceFlash)) return true
+  if (s.extraFlash && (!equalBytes(s.extraLayers[0], s.extraFlash[0]) || !equalBytes(s.extraLayers[1], s.extraFlash[1]))) return true
   if (s.macroFlash && s.macros.some((m, i) => !equalBytes(m, s.macroFlash![i]))) return true
   return false
 }
@@ -525,6 +584,18 @@ export function dirtyCount(s: StoreState): number {
   }
   if (s.record[0x03] !== s.deviceFlash[0x03]) n++
   if (s.record[0x58] !== s.deviceFlash[0x58]) n++
+  if (s.extraFlash) {
+    for (const idx of [0, 1] as const) {
+      for (let off = 0; off < 80; off += 4) {
+        for (let i = 0; i < 4; i++) {
+          if (s.extraLayers[idx][off + i] !== s.extraFlash[idx][off + i]) {
+            n++
+            break
+          }
+        }
+      }
+    }
+  }
   if (s.macroFlash) n += s.macros.filter((m, i) => !equalBytes(m, s.macroFlash![i])).length
   return n
 }
@@ -542,6 +613,11 @@ export async function save() {
         set({ progress: { phase: 'commit', done: 0, total: 1 } })
         await t.commit()
         set({ deviceFlash: get().deviceRam?.slice() ?? cur.record.slice() })
+      }
+      if (cur.extraFlash && (!equalBytes(cur.extraLayers[0], cur.extraFlash[0]) || !equalBytes(cur.extraLayers[1], cur.extraFlash[1])) && t.commitExtraLayers) {
+        await t.commitExtraLayers()
+        const er = get().extraRam
+        set({ extraFlash: er ? [er[0].slice(), er[1].slice()] : [cur.extraLayers[0].slice(), cur.extraLayers[1].slice()] })
       }
       if (cur.macroFlash && cur.macros.some((m, i) => !equalBytes(m, cur.macroFlash![i])) && t.commitMacros) {
         await t.commitMacros()

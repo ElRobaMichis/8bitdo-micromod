@@ -8,7 +8,7 @@ import { CONSTRUCTOR_ARGS, decode, encode, explain, isConstructor, sortChord, to
 import { BUTTON_BY_ID, type ButtonId } from '../lib/buttons'
 import { eventToHid, heldModifiers } from '../lib/keyboard-event'
 import { isModifier, keyDef, type OsFlavor } from '../lib/keycodes'
-import { resolveSlot, type Slot4 } from '../lib/record'
+import { resolveSlot, type LayerIndex, type Slot4 } from '../lib/record'
 import { isEmptyMacro } from '../lib/macro'
 import { selectButton, setLayer, setView, useStore, type Lang } from '../state/store'
 import { ButtonMark } from '../ui/ButtonMark'
@@ -402,7 +402,7 @@ function OptionRow({ title, desc, glyph, active, disabled, onPick }: { title: st
   )
 }
 
-function LayersTab({ slot, layer }: { slot: Slot4 | null; layer: 0 | 1 }) {
+function LayersTab({ slot, layer }: { slot: Slot4 | null; layer: LayerIndex }) {
   const t = useT()
   const cur = slot?.[0]
   const baseOnly = layer !== 0
@@ -419,30 +419,36 @@ function LayersTab({ slot, layer }: { slot: Slot4 | null; layer: 0 | 1 }) {
           </button>
         </p>
       )}
-      <Section title={t('Fn layer — a second job for every button', 'Capa Fn: una segunda función para cada botón')}>
+      <Section title={t('Layer 1', 'Capa 1')}>
         <div className={s.list}>
-          {o(0xf0, t('Fn while held', 'Fn mientras lo mantienes'), t('Like the Fn key on a laptop.', 'Como la tecla Fn de un portátil.'), 'floor-hold')}
-          {o(0xf1, t('Fn on / off', 'Fn encendido / apagado'), t('One press turns it on, another turns it off.', 'Una pulsación la activa y otra la apaga.'), 'floor-toggle')}
-          {o(0xf9, t('Fn for the next press only', 'Fn solo para la siguiente pulsación'), t('Then it goes back to Normal by itself.', 'Después vuelve sola a Normal.'), 'floor-oneshot')}
-          {o(0xf2, t('Tap for a key, hold for Fn', 'Toca para una tecla, mantén para Fn'), t('Two jobs on one button.', 'Dos funciones en un botón.'), 'floor-tap')}
+          {o(0xf0, t('Layer 1 while held', 'Capa 1 mientras lo mantienes'), t('Like the Fn key on a laptop.', 'Como la tecla Fn de un portátil.'), 'floor-hold')}
+          {o(0xf1, t('Layer 1 on / off', 'Capa 1 encendida / apagada'), t('One press turns it on, another turns it off.', 'Una pulsación la activa y otra la apaga.'), 'floor-toggle')}
+          {o(0xf9, t('Layer 1 for the next press only', 'Capa 1 solo para la siguiente pulsación'), t('Then it goes back to Normal by itself.', 'Después vuelve sola a Normal.'), 'floor-oneshot')}
+          {o(0xf2, t('Tap for a key, hold for Layer 1', 'Toca para una tecla, mantén para Capa 1'), t('Two jobs on one button.', 'Dos funciones en un botón.'), 'floor-tap')}
         </div>
       </Section>
-      <Section title={t('Mouse mode', 'Modo ratón')}>
+      <Section title={t('Layer 2', 'Capa 2')}>
         <div className={s.list}>
-          {o(0xf4, t('Mouse while held', 'Ratón mientras lo mantienes'), t('The controller becomes a mouse.', 'El mando se convierte en ratón.'), 'floor-hold')}
-          {o(0xf5, t('Mouse on / off', 'Ratón encendido / apagado'), t('Press to start, press again to stop.', 'Pulsa para empezar y otra vez para terminar.'), 'floor-toggle')}
+          {o(0xf4, t('Layer 2 while held', 'Capa 2 mientras lo mantienes'), t('Activates your custom Layer 2 while held.', 'Activa tu Capa 2 mientras lo mantienes.'), 'floor-hold')}
+          {o(0xf5, t('Layer 2 on / off', 'Capa 2 encendida / apagada'), t('Press to turn Layer 2 on, press again to turn it off.', 'Pulsa para activar Capa 2 y otra vez para apagarla.'), 'floor-toggle')}
+        </div>
+      </Section>
+      <Section title={t('Layer 3', 'Capa 3')}>
+        <div className={s.list}>
+          {o(0xee, t('Layer 3 while held', 'Capa 3 mientras lo mantienes'), t('Activates your custom Layer 3 while held.', 'Activa tu Capa 3 mientras lo mantienes.'), 'floor-hold')}
+          {o(0xef, t('Layer 3 on / off', 'Capa 3 encendida / apagada'), t('Press to turn Layer 3 on, press again to turn it off.', 'Pulsa para activar Capa 3 y otra vez para apagarla.'), 'floor-toggle')}
         </div>
       </Section>
       <Section title={t('Stay on a layer', 'Quedarse en una capa')}>
         <div className={s.list}>
-          {o(0xf6, t('Lock the current layer', 'Fijar la capa actual'), t('While holding Fn or Mouse, press this to stay there.', 'Mientras mantienes Fn o Ratón, púlsalo para quedarte ahí.'), 'floor-lock', false)}
+          {o(0xf6, t('Lock the current layer', 'Fijar la capa actual'), t('While holding any layer key, press this to stay there.', 'Mientras mantienes cualquier tecla de capa, púlsalo para quedarte ahí.'), 'floor-lock', false)}
         </div>
       </Section>
     </>
   )
 }
 
-function MoreTab({ slot, layer }: { slot: Slot4 | null; layer: 0 | 1 }) {
+function MoreTab({ slot, layer }: { slot: Slot4 | null; layer: LayerIndex }) {
   const t = useT()
   const cur = slot?.[0]
   const o = (code: number, title: string, desc: string, glyph: GlyphName, onlyBase = false) => (
@@ -549,7 +555,7 @@ function Ingredients({ slot, os, lang }: { slot: Slot4; os: OsFlavor; lang: Lang
 function describe(t: Translator, a: Action, os: OsFlavor, layer: number, macroName?: string): string {
   switch (a.kind) {
     case 'none':
-      return layer === 1 ? t('Does the same as on the Normal layer.', 'Hace lo mismo que en la capa Normal.') : t('Does nothing.', 'No hace nada.')
+      return layer >= 1 ? t('Does the same as on the Normal layer.', 'Hace lo mismo que en la capa Normal.') : t('Does nothing.', 'No hace nada.')
     case 'tapDance':
       return t('Does something different on a tap, a double tap or a hold.', 'Hace algo distinto con un toque, dos toques o al mantenerlo.')
     case 'modTap':
@@ -577,14 +583,15 @@ function describe(t: Translator, a: Action, os: OsFlavor, layer: number, macroNa
   }
 }
 
-function Editor({ id, layer }: { id: ButtonId; layer: 0 | 1 }) {
+function Editor({ id, layer }: { id: ButtonId; layer: LayerIndex }) {
   const t = useT()
   const os = useStore((x) => x.os)
   const record = useStore((x) => x.record)
+  const extraLayers = useStore((x) => x.extraLayers)
   const macroNames = useStore((x) => x.macroNames)
   const argTarget = useStore((x) => x.argTarget)
   const slot = editSlot()
-  const resolved = resolveSlot(record, layer, BUTTON_BY_ID[id].slot)
+  const resolved = resolveSlot(record, layer, BUTTON_BY_ID[id].slot, extraLayers)
   const a = decode(resolved.keys)
   const through = resolved.source === 'fallthrough'
   const [tab, setTab] = useState<Tab>(() => tabFor(decode(slot ?? [0, 0, 0, 0])))
@@ -632,7 +639,7 @@ function Editor({ id, layer }: { id: ButtonId; layer: 0 | 1 }) {
       </div>
 
       <div className={s.foot}>
-        {layer === 1 ? (
+        {layer >= 1 ? (
           <button className="btn" data-tone="ghost" disabled={through} onClick={clearSelected}>
             <Glyph name="undo" size={15} /> {t('Same as Normal', 'Igual que en Normal')}
           </button>
@@ -646,36 +653,6 @@ function Editor({ id, layer }: { id: ButtonId; layer: 0 | 1 }) {
             </button>
           </>
         )}
-      </div>
-    </div>
-  )
-}
-
-function BuiltinInfo({ id, layer }: { id: ButtonId; layer: 2 | 3 }) {
-  const t = useT()
-  const os = useStore((x) => x.os)
-  const record = useStore((x) => x.record)
-  const r = resolveSlot(record, layer, BUTTON_BY_ID[id].slot)
-  const face = faceOf(r.keys, t.lang, os)
-  const builtin = r.source === 'builtin'
-  return (
-    <div className={s.editor}>
-      <div className={s.now}>
-        <span className={s.nowLabel}>{t.bi(LAYER_META[layer].name)}</span>
-        <div className={s.nowMain}>
-          {face.glyph && <Glyph name={face.glyph as GlyphName} size={26} className={s.nowGlyph} />}
-          <span>{face.main || t('Nothing', 'Nada')}</span>
-        </div>
-        <p className={s.nowDesc}>
-          {builtin
-            ? t('This mode comes built into the firmware, so this button can’t be changed here.', 'Este modo viene integrado en el firmware, así que aquí no se puede cambiar.')
-            : t('In this mode the button keeps doing what it does on Normal.', 'En este modo el botón sigue haciendo lo mismo que en Normal.')}
-        </p>
-      </div>
-      <div className={s.builtinActions}>
-        <button className="btn" data-tone="brass" onClick={() => setLayer(0)}>
-          {t('Edit this button on Normal', 'Editar este botón en Normal')}
-        </button>
       </div>
     </div>
   )
@@ -725,7 +702,7 @@ export function ButtonPanel() {
                 <button onClick={() => useStore.setState({ argTarget: null })}>{t('Done', 'Listo')}</button>
               </div>
             )}
-            {layer <= 1 ? <Editor key={`${selected}:${layer}`} id={selected} layer={layer as 0 | 1} /> : <BuiltinInfo id={selected} layer={layer as 2 | 3} />}
+            <Editor key={`${selected}:${layer}`} id={selected} layer={layer} />
           </motion.div>
         </motion.aside>
       )}

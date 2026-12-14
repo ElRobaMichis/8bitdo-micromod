@@ -128,10 +128,12 @@ class MicroModPropertyTests(unittest.TestCase):
         reset_pos = fw_main.rindex("hw_reset()")
         self.assertLess(disc_pos, blink_pos)
         self.assertLess(blink_pos, reset_pos)
-        # Live VIA telemetry: real battery & charging RAM addresses wired, never overwrite byte 8 with 0-based slot
+        # Live VIA telemetry + 4 editable layers wired, never overwrite byte 8 with 0-based slot
         self.assertIn("0x0002_0300", fw_main)
         self.assertIn("0x0002_06B2", fw_main)
-        self.assertIn("via_handle_packet_with_telemetry", fw_main)
+        self.assertIn("0x0107_9000", fw_main)
+        self.assertIn("EXTRA_LAYERS_INIT_MAGIC", fw_main)
+        self.assertIn("via_handle_packet_v2", fw_main)
         self.assertNotIn("tx[2 + 8] = ACTIVE_BT_SLOT", fw_main)
 
 

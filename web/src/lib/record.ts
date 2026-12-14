@@ -22,14 +22,36 @@ export const OFF_L1_FLAG = 0x5c
 export const OFF_LAYER1 = 0x64
 
 export type Slot4 = [number, number, number, number]
-export type EditableLayer = 0 | 1
 export type LayerIndex = 0 | 1 | 2 | 3
+export type EditableLayer = LayerIndex
+export type ExtraLayers = [Uint8Array, Uint8Array]
+
+export const EXTRA_LAYER_SIZE = 80
+export const EXTRA_LAYER_COUNT = 2
+
+export function emptyExtraLayers(): ExtraLayers {
+  return [new Uint8Array(EXTRA_LAYER_SIZE), new Uint8Array(EXTRA_LAYER_SIZE)]
+}
+
+export function readExtraSlot(extra: ExtraLayers, layer: 2 | 3, slot: number): Slot4 {
+  const buf = extra[layer - 2]
+  const o = slot * 4
+  return [buf[o], buf[o + 1], buf[o + 2], buf[o + 3]]
+}
+
+export function writeExtraSlot(extra: ExtraLayers, layer: 2 | 3, slot: number, keys: readonly number[]): ExtraLayers {
+  const next: ExtraLayers = [extra[0].slice(), extra[1].slice()]
+  const buf = next[layer - 2]
+  const o = slot * 4
+  for (let i = 0; i < 4; i++) buf[o + i] = keys[i] ?? 0
+  return next
+}
 
 export function emptyRecord(): Uint8Array {
   return new Uint8Array(RECORD_SIZE)
 }
 
-export function slotOffset(layer: EditableLayer, slot: number): number {
+export function slotOffset(layer: 0 | 1, slot: number): number {
   return (layer === 1 ? OFF_LAYER1 : OFF_LAYER0) + slot * 4
 }
 
@@ -47,7 +69,7 @@ export function isLayer1Enabled(rec: Uint8Array): boolean {
   return hasFlag(rec, OFF_L1_FLAG)
 }
 
-export function readSlot(rec: Uint8Array, layer: EditableLayer, slot: number): Slot4 {
+export function readSlot(rec: Uint8Array, layer: 0 | 1, slot: number): Slot4 {
   const o = slotOffset(layer, slot)
   return [rec[o], rec[o + 1], rec[o + 2], rec[o + 3]]
 }
@@ -80,8 +102,8 @@ export function materializeFactory(rec: Uint8Array): Uint8Array {
   return out
 }
 
-/** Mirrors firmware `VIA_CMD_SET_BTN` semantics (flags are always (re)written). */
-export function writeSlot(rec: Uint8Array, layer: EditableLayer, slot: number, keys: readonly number[]): Uint8Array {
+/** Mirrors firmware `VIA_CMD_SET_BTN` semantics for Layer 0 & 1 (flags are always (re)written). */
+export function writeSlot(rec: Uint8Array, layer: 0 | 1, slot: number, keys: readonly number[]): Uint8Array {
   const out = materializeFactory(rec).slice()
   writeFlag(out, OFF_FLAG)
   writeFlag(out, OFF_MAP_FLAG)
@@ -148,22 +170,18 @@ export function builtinSmartHomeSlot(slot: number): Slot4 {
   return hit ? [0xe0, 0xe1, 0xe2, hit.fkey] : [0, 0, 0, 0]
 }
 
-export type SlotSource = 'layer0' | 'layer1' | 'fallthrough' | 'builtin' | 'factory'
+export type SlotSource = 'layer0' | 'layer1' | 'layer2' | 'layer3' | 'fallthrough' | 'builtin' | 'factory'
 
 export interface ResolvedSlot {
   keys: Slot4
   source: SlotSource
 }
 
-/** Exactly mirrors `read_slot_keys` in engine.rs, plus where the value came from. */
-export function resolveSlot(rec: Uint8Array, layer: LayerIndex, slot: number): ResolvedSlot {
-  if (layer === 3) {
-    const k = builtinSmartHomeSlot(slot)
-    if (k[0] !== 0) return { keys: k, source: 'builtin' }
-  }
-  if (layer === 2) {
-    const k = builtinMouseSlot(slot)
-    if (k[0] !== 0) return { keys: k, source: 'builtin' }
+/** Exactly mirrors `read_slot_keys_with_extra` in engine.rs, plus where the value came from. */
+export function resolveSlot(rec: Uint8Array, layer: LayerIndex, slot: number, extra?: ExtraLayers | null): ResolvedSlot {
+  if ((layer === 2 || layer === 3) && extra) {
+    const k = readExtraSlot(extra, layer, slot)
+    if (!isZero(k)) return { keys: k, source: layer === 2 ? 'layer2' : 'layer3' }
   }
   if (!isCustomEnabled(rec)) {
     const b = BUTTON_BY_SLOT[slot]
@@ -184,7 +202,7 @@ export function factoryRecord(): Uint8Array {
 /** Byte-level description of the 180-byte map, used by the memory map view. */
 export type RegionKind = 'reserved' | 'sleep' | 'flag' | 'layer0' | 'unused' | 'stealth' | 'l1flag' | 'layer1'
 
-export function regionOf(offset: number): { kind: RegionKind; slot?: number; layer?: EditableLayer } {
+export function regionOf(offset: number): { kind: RegionKind; slot?: number; layer?: 0 | 1 } {
   if (offset < 3) return { kind: 'reserved' }
   if (offset === OFF_DISABLE_SLEEP) return { kind: 'sleep' }
   if (offset < OFF_LAYER0) return { kind: 'flag' }

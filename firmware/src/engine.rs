@@ -78,6 +78,7 @@ impl ExtraLayersStore {
     }
 }
 
+#[allow(dead_code)]
 pub const MACRO_OP_END: u8 = 0x00;
 pub const MACRO_OP_TEXT: u8 = 0x01; // [0x01, len, ascii...]
 pub const MACRO_OP_DELAY: u8 = 0x02; // [0x02, ms_lo, ms_hi]
@@ -383,46 +384,6 @@ pub fn mirror_slot(slot: u8) -> u8 {
     }
 }
 
-/// Built-in Layer 2: Kinetic Mouse + Scroll Wheel + Clicks (zero config needed!)
-#[inline(always)]
-pub fn builtin_mouse_layer_slot(slot: u8) -> [u8; 4] {
-    match slot {
-        14 => [KC_MS_UP, 0, 0, 0],    // D-Pad Up -> Cursor Up
-        15 => [KC_MS_DOWN, 0, 0, 0],  // D-Pad Down -> Cursor Down
-        16 => [KC_MS_LEFT, 0, 0, 0],  // D-Pad Left -> Cursor Left
-        17 => [KC_MS_RIGHT, 0, 0, 0], // D-Pad Right -> Cursor Right
-        0 => [KC_MS_BTN1, 0, 0, 0],   // A -> Left Click
-        1 => [KC_MS_BTN2, 0, 0, 0],   // B -> Right Click
-        2 => [KC_MS_WH_UP, 0, 0, 0],  // X -> Scroll Up
-        3 => [KC_MS_WH_DN, 0, 0, 0],  // Y -> Scroll Down
-        4 => [KC_MS_BTN1, 0, 0, 0],   // L -> Left Click (one-hand ergonomic)
-        5 => [KC_MS_BTN2, 0, 0, 0],   // R -> Right Click
-        6 => [KC_MS_SLOW, 0, 0, 0],   // L2 -> Precision speed
-        7 => [KC_MS_FAST, 0, 0, 0],   // R2 -> Turbo speed
-        10 => [KC_MS_WH_L, 0, 0, 0],  // Minus -> Pan Left
-        11 => [KC_MS_WH_R, 0, 0, 0],  // Plus -> Pan Right
-        12 => [KC_MS_BTN3, 0, 0, 0],  // Star -> Middle Click
-        _ => [0, 0, 0, 0],
-    }
-}
-
-/// Built-in Layer 3 (Tri-Layer = L1 + L2): Smart Home & System Macro Triggers
-/// Uses Ctrl+Shift+Alt + F13..F20 (caught cleanly by `smarthome/bridge.py` with zero app conflicts!)
-#[inline(always)]
-pub fn builtin_smarthome_layer_slot(slot: u8) -> [u8; 4] {
-    match slot {
-        0 => [0xE0, 0xE1, 0xE2, 0x68], // A -> Smart Home Action 1 (F13: Main Lights Toggle)
-        1 => [0xE0, 0xE1, 0xE2, 0x69], // B -> Smart Home Action 2 (F14: Desk Lamp Toggle)
-        2 => [0xE0, 0xE1, 0xE2, 0x6A], // X -> Smart Home Action 3 (F15: Dim / Night Scene)
-        3 => [0xE0, 0xE1, 0xE2, 0x6B], // Y -> Smart Home Action 4 (F16: Garage Door Toggle)
-        14 => [0xE0, 0xE1, 0xE2, 0x6C], // Up -> Smart Home Action 5 (F17: Brightness +)
-        15 => [0xE0, 0xE1, 0xE2, 0x6D], // Down -> Smart Home Action 6 (F18: Brightness -)
-        16 => [0xE0, 0xE1, 0xE2, 0x6E], // Left -> Smart Home Action 7 (F19: All Lights Off)
-        17 => [0xE0, 0xE1, 0xE2, 0x6F], // Right -> Smart Home Action 8 (F20: Movie Scene)
-        _ => [0, 0, 0, 0],
-    }
-}
-
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 #[repr(u8)]
 pub enum TdPhase {
@@ -641,6 +602,7 @@ fn read_u32_le(buf: &[u8; 180], off: usize) -> u32 {
     u32::from_le_bytes([buf[off], buf[off + 1], buf[off + 2], buf[off + 3]])
 }
 
+#[allow(dead_code)]
 #[inline(always)]
 pub fn read_slot_keys(
     record_micro: &[u8; 180],
@@ -783,6 +745,7 @@ fn clamp_i16(v: i32, lo: i16, hi: i16) -> i16 {
 
 /// Pure QMK-Ultra report builder step.
 /// `transport`: `1` = USB, `2` = Bluetooth.
+#[allow(dead_code)]
 pub fn step(
     st: &mut QmkState,
     now: u32,
@@ -808,6 +771,7 @@ pub fn step(
 }
 
 /// Full QMK-Ultra step with Programmable Scripted Macros (`M0..M7`).
+#[allow(dead_code)]
 pub fn step_with_macros(
     st: &mut QmkState,
     now: u32,
@@ -1936,6 +1900,7 @@ pub struct ViaTelemetry {
 
 /// Process a 32-byte Live VIA Raw HID request against `record_micro` (and optionally `macros`).
 /// Returns `(Some(reply_32b), should_save_record, should_save_macros)`.
+#[allow(dead_code)]
 pub fn via_handle_packet(req: &[u8; 32], record: &mut [u8; 180]) -> (Option<[u8; 32]>, bool) {
     let mut dummy = MacroStore::new();
     let (rep, save_rec, _) =
@@ -1943,6 +1908,7 @@ pub fn via_handle_packet(req: &[u8; 32], record: &mut [u8; 180]) -> (Option<[u8;
     (rep, save_rec)
 }
 
+#[allow(dead_code)]
 pub fn via_handle_packet_full(
     req: &[u8; 32],
     record: &mut [u8; 180],
@@ -1951,6 +1917,7 @@ pub fn via_handle_packet_full(
     via_handle_packet_with_telemetry(req, record, macros, ViaTelemetry::default())
 }
 
+#[allow(dead_code)]
 pub fn via_handle_packet_with_telemetry(
     req: &[u8; 32],
     record: &mut [u8; 180],

@@ -128,49 +128,7 @@ export function setByte(rec: Uint8Array, off: number, value: number): Uint8Array
   return out
 }
 
-// ---------------------------------------------------------------------------
-// Built-in layers (engine.rs `builtin_mouse_layer_slot`, `builtin_smarthome_layer_slot`)
-// ---------------------------------------------------------------------------
-
-export function builtinMouseSlot(slot: number): Slot4 {
-  switch (slot) {
-    case 14: return [0xd0, 0, 0, 0]
-    case 15: return [0xd1, 0, 0, 0]
-    case 16: return [0xd2, 0, 0, 0]
-    case 17: return [0xd3, 0, 0, 0]
-    case 0: return [0xd5, 0, 0, 0]
-    case 1: return [0xd6, 0, 0, 0]
-    case 2: return [0xd8, 0, 0, 0]
-    case 3: return [0xd9, 0, 0, 0]
-    case 4: return [0xd5, 0, 0, 0]
-    case 5: return [0xd6, 0, 0, 0]
-    case 6: return [0xdc, 0, 0, 0]
-    case 7: return [0xdd, 0, 0, 0]
-    case 10: return [0xda, 0, 0, 0]
-    case 11: return [0xdb, 0, 0, 0]
-    case 12: return [0xd7, 0, 0, 0]
-    default: return [0, 0, 0, 0]
-  }
-}
-
-/** Smart-home triggers: Ctrl+Shift+Alt+F13..F20 (caught by `smarthome/bridge.py`). */
-export const SMART_HOME_SLOTS: readonly { slot: number; fkey: number }[] = [
-  { slot: 0, fkey: 0x68 },
-  { slot: 1, fkey: 0x69 },
-  { slot: 2, fkey: 0x6a },
-  { slot: 3, fkey: 0x6b },
-  { slot: 14, fkey: 0x6c },
-  { slot: 15, fkey: 0x6d },
-  { slot: 16, fkey: 0x6e },
-  { slot: 17, fkey: 0x6f },
-]
-
-export function builtinSmartHomeSlot(slot: number): Slot4 {
-  const hit = SMART_HOME_SLOTS.find((s) => s.slot === slot)
-  return hit ? [0xe0, 0xe1, 0xe2, hit.fkey] : [0, 0, 0, 0]
-}
-
-export type SlotSource = 'layer0' | 'layer1' | 'layer2' | 'layer3' | 'fallthrough' | 'builtin' | 'factory'
+export type SlotSource = 'layer0' | 'layer1' | 'layer2' | 'layer3' | 'fallthrough' | 'factory'
 
 export interface ResolvedSlot {
   keys: Slot4

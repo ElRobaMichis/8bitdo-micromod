@@ -30,8 +30,6 @@ const BT_HOST_FLASH_ADDR: usize = 0x0107_8000; // Unused 4KB flash sector for 4-
 const BT_PAIR_FLASH_ADDR: usize = 0x0107_E000; // Stock 3 x 28-byte mode pairing records (K @ +56)
 const BT_NVRAM_FLASH_ADDR: usize = 0x0107_F000; // Stock 170-byte (0xAA) BTstack link-key NVRAM
 const BT_CONN_STATE_ADDR: usize = 0x0002_0682; // u8 BT connection state (2 = connected)
-const BOOT_MAGIC_ADDR: usize = 0x0002_FFF0; // 0x11223344 = normal warm app reboot, 0x5A5AA5A5 = bootloader
-const WARM_REBOOT_MAGIC: u32 = 0x1122_3344;
 
 const GET_MILLIS_FN: usize = 0x0102_48F4 | 1; // Thumb fn() -> u32 (ms = ticks * period)
 const LED_SET_FN: usize = 0x0102_3C94 | 1; // Thumb fn(mask: u32, val: u32) (bit0=R, bit1=G, bit2=B)
@@ -44,10 +42,8 @@ const FLASH_WRITE_SEC_FN: usize = 0x0102_62E8 | 1; // Thumb fn(dst: u32, src: *c
 const BT_SET_MAC_FN: usize = 0x0101_9FC8 | 1; // Thumb fn(mac6: *mut u8) -> u32
 const BT_DISCONNECT_FN: usize = 0x0101_8AC8 | 1; // Thumb fn() -> drops active BT link cleanly
 const DELAY_TICKS_FN: usize = 0x0101_B3C2 | 1; // Thumb fn(ticks: u32)
-const SYSTICK_DISABLE_FN: usize = 0x0102_1438 | 1; // Thumb fn() -> disables SysTick before reset
-const SET_WARM_MAGIC_FN: usize = 0x0102_0AC0 | 1; // Thumb fn() -> writes 0x20210624 to 0x0002FFF4
 const READ_BUTTONS_FN: usize = 0x0102_00C4 | 1; // Thumb fn() -> u32 raw GPIO button bitmask
-const SYS_SOFT_RESET_FN: usize = 0x0101_80D4 | 1; // Thumb fn() -> ! (YC3121-L native soft reset)
+const HW_CHIP_RESET_FN: usize = 0x0102_63A8 | 1; // Thumb fn() -> ! (YC3121-L full silicon reset: 0x000F8574|=1, 0x000F857C=0x55)
 const BT_GET_HANDLE_FN: usize = 0x0102_5B90 | 1; // Thumb fn(u32) -> u32
 const BT_SEND_HID_FN: usize = 0x0102_60F4 | 1; // Thumb fn(handle: u32, buf: *const u8, len: u32)
 
@@ -118,14 +114,18 @@ static mut MACROS_INIT_MAGIC: u32 = 0;
 static mut VIA_TX_BUF: [u8; 34] = [0u8; 34];
 static mut BT_HOSTS: BtHostStore = BtHostStore::new();
 static mut ACTIVE_BT_SLOT: u8 = 0;
-static mut FORCE_LED_VISIBLE: bool = false;
-static mut IN_BT_SWITCH: bool = false;
+// NOTE: .bss @ 0x00023800 is NOLOAD and NOT zeroed by stock startup!
+// NEVER use bare `bool` statics — always use a 32-bit magic sentinel + boot init.
+const MAGIC_FORCE_LED: u32 = 0x4C45_4431; // "LED1"
+const MAGIC_BT_SWITCH: u32 = 0x4254_5357; // "BTSW"
+static mut FORCE_LED_MAGIC: u32 = 0;
+static mut BT_SWITCH_MAGIC: u32 = 0;
 
 /// Blink the BLUE front LED (bit 2 = 0x04) `count` times (1..4) so the user always
 /// sees which BT host is active (even if Stealth LED is enabled).
 fn blink_bt_slot(count: u8) {
     unsafe {
-        FORCE_LED_VISIBLE = true;
+        FORCE_LED_MAGIC = MAGIC_FORCE_LED;
         let led_fn: extern "C" fn(u32, u32) = core::mem::transmute(LED_SET_FN);
         let delay: extern "C" fn(u32) = core::mem::transmute(DELAY_TICKS_FN);
         led_fn(7, 0);
@@ -138,7 +138,7 @@ fn blink_bt_slot(count: u8) {
             delay(15);
             k += 1;
         }
-        FORCE_LED_VISIBLE = false;
+        FORCE_LED_MAGIC = 0;
     }
 }
 
@@ -149,6 +149,8 @@ fn blink_bt_slot(count: u8) {
 pub extern "C" fn micromod_mac_hook(mac6: *mut u8) -> u32 {
     unsafe {
         ACTIVE_BT_SLOT = 0;
+        FORCE_LED_MAGIC = 0;
+        BT_SWITCH_MAGIC = 0;
         if !mac6.is_null() && read_u8(MODE_VAR_ADDR) == 2 {
             let mut hdr = [0u8; 8];
             let read_fn: extern "C" fn(u32, *mut u8, u32) = core::mem::transmute(FLASH_READ_FN);
@@ -176,10 +178,10 @@ fn switch_bt_host(target: u8) {
         return;
     }
     unsafe {
-        if IN_BT_SWITCH {
+        if BT_SWITCH_MAGIC == MAGIC_BT_SWITCH {
             return;
         }
-        IN_BT_SWITCH = true;
+        BT_SWITCH_MAGIC = MAGIC_BT_SWITCH;
         let read_fn: extern "C" fn(u32, *mut u8, u32) = core::mem::transmute(FLASH_READ_FN);
         let erase_sec: extern "C" fn(u32) = core::mem::transmute(FLASH_ERASE_SEC_FN);
         let write_sec: extern "C" fn(u32, *const u8, u32) =
@@ -213,7 +215,7 @@ fn switch_bt_host(target: u8) {
         if !vault.switch_slot(target, &mut k_rec, &mut nvram) {
             // Already on this slot: still blink BLUE (target + 1) times to confirm!
             blink_bt_slot(target + 1);
-            IN_BT_SWITCH = false;
+            BT_SWITCH_MAGIC = 0;
             return;
         }
 
@@ -244,22 +246,16 @@ fn switch_bt_host(target: u8) {
         // Visual feedback: blink BLUE LED 1..4 times for BT 1..4 before rebooting
         blink_bt_slot(target + 1);
 
-        // Exact stock warm-reboot sequence (0x010263FA..0x01026408):
-        // 1. Clean HCI disconnect (only if currently connected)
+        // Clean HCI disconnect + YC3121-L full silicon reset (0x010263A8: resets both Cortex-M0
+        // and Bluetooth baseband core identically to a power cycle, without powering off):
         let delay: extern "C" fn(u32) = core::mem::transmute(DELAY_TICKS_FN);
         if read_u8(BT_CONN_STATE_ADDR) == 2 {
             let bt_disc: extern "C" fn() = core::mem::transmute(BT_DISCONNECT_FN);
             bt_disc();
-            delay(10);
+            delay(15);
         }
-        // 2. Disable SysTick IRQ, write warm-reboot magic (0x20210624 + 0x11223344), and reset!
-        let systick_off: extern "C" fn() = core::mem::transmute(SYSTICK_DISABLE_FN);
-        let set_warm: extern "C" fn() = core::mem::transmute(SET_WARM_MAGIC_FN);
-        let reset: extern "C" fn() -> ! = core::mem::transmute(SYS_SOFT_RESET_FN);
-        systick_off();
-        set_warm();
-        write_volatile(BOOT_MAGIC_ADDR as *mut u32, WARM_REBOOT_MAGIC);
-        reset();
+        let hw_reset: extern "C" fn() -> ! = core::mem::transmute(HW_CHIP_RESET_FN);
+        hw_reset();
     }
 }
 
@@ -325,12 +321,15 @@ fn read_u32(addr: usize) -> u32 {
 
 #[no_mangle]
 pub extern "C" fn micromod_is_stealth_led() -> u32 {
-    if unsafe { FORCE_LED_VISIBLE } {
+    if unsafe { FORCE_LED_MAGIC == MAGIC_FORCE_LED } {
         return 0;
     }
     // Also poll BT 1..4 switches while disconnected in K-Mode so users can switch
     // out of an unpaired/sleeping slot without needing an active Bluetooth link!
-    if unsafe { !IN_BT_SWITCH } && read_u8(MODE_VAR_ADDR) == 2 && read_u8(BT_CONN_STATE_ADDR) != 2 {
+    if unsafe { BT_SWITCH_MAGIC != MAGIC_BT_SWITCH }
+        && read_u8(MODE_VAR_ADDR) == 2
+        && read_u8(BT_CONN_STATE_ADDR) != 2
+    {
         let raw_buttons = unsafe {
             let read_btns: extern "C" fn() -> u32 = core::mem::transmute(READ_BUTTONS_FN);
             read_btns()

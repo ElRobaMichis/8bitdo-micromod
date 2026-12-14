@@ -30,6 +30,7 @@ MicroMod turns the 8BitDo Micro into a wireless macropad, media remote and mouse
 - **A Bluetooth mouse.** The D-pad moves the pointer with smooth acceleration, and there are scrolling and three mouse buttons.
 - **Macros stored on the controller.** Type text, wait and press shortcuts, on any computer, with nothing to install.
 - **Media keys over Bluetooth.** The original firmware loses volume and play/pause over Bluetooth; MicroMod fixes it.
+- **Jailbroken Kindle support.** Includes a native KOReader plugin ([`micromod.koplugin`](koreader/micromod.koplugin)) with Airplane Mode Bluetooth, brightness & warmth control, profiles, any plugin action, anti-double-skip debounce, and live Stealth LED.
 - **Safe to try.** The bootloader is never touched, every write is read back and checked, and the original firmware is one click away.
 
 ## Get started
@@ -68,6 +69,7 @@ More in the [user guide](https://github.com/ElRobaMichis/8bitdo-micromod/wiki/Us
 | [`cli`](cli) | `micromod`, a Bluetooth LE command-line tool with presets |
 | [`tools`](tools) | Python firmware builder, Windows flasher and release packager |
 | [`smarthome`](smarthome) | Windows bridge from the controller to Home Assistant, Shelly or webhooks |
+| [`koreader/micromod.koplugin`](koreader/micromod.koplugin) | Native KOReader plugin for jailbroken Kindles (page turns, brightness, warmth, profiles, Live VIA) |
 | [`docs`](docs) | The wiki, including the [protocol reference](docs/Protocol.md) |
 
 ```sh

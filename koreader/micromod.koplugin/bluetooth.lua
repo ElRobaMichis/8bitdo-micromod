@@ -1,0 +1,174 @@
+--[[--
+Kindle Bluetooth & HID hardware layer.
+
+Single responsibility: manage /dev/uhid permissions, Kindle Bluetooth radio
+state (strictly independent of Wi-Fi so Airplane Mode stays intact), pairing
+via ace_bt_cli, and Linux evdev/hidraw device discovery.
+--]]--
+
+local logger = require("logger")
+
+local Bluetooth = {}
+Bluetooth.__index = Bluetooth
+
+local UHID_PATH = "/dev/uhid"
+local INPUT_DEVICES_PATH = "/proc/bus/input/devices"
+local MICRO_VENDOR = "2dc8"
+local MICRO_PRODUCT = "9021"
+
+local function runCapture(cmd)
+    local pipe = io.popen(cmd .. " 2>/dev/null", "r")
+    if not pipe then
+        return ""
+    end
+    local out = pipe:read("*a") or ""
+    pipe:close()
+    return out
+end
+
+local function trim(s)
+    return (s or ""):gsub("^%s+", ""):gsub("%s+$", "")
+end
+
+local function isValidMac(mac)
+    return type(mac) == "string" and mac:match("^%x%x:%x%x:%x%x:%x%x:%x%x:%x%x$") ~= nil
+end
+
+function Bluetooth:new(opts)
+    return setmetatable({
+        name_match = (opts and opts.name_match) or "8BitDo Micro",
+    }, self)
+end
+
+--- Grant btmanagerd access to /dev/uhid (stock Kindle leaves it root:root 0660).
+function Bluetooth:ensureUhidAccess()
+    local f = io.open(UHID_PATH, "r")
+    if f then
+        f:close()
+    end
+    local ok = os.execute("chmod 666 " .. UHID_PATH .. " 2>/dev/null")
+    return ok == 0 or ok == true
+end
+
+--- Check whether Kindle Bluetooth radio is currently enabled (never touches Wi-Fi).
+function Bluetooth:isEnabled()
+    local state = trim(runCapture("lipc-get-prop com.lab126.btfd BTstate"))
+    if state == "1" then
+        return true
+    end
+    local out = runCapture("(echo radiostate; sleep 1) | timeout 2 ace_bt_cli | grep 'getRadioState'")
+    return out:match("state:1") ~= nil
+end
+
+--- Enable or disable Bluetooth without affecting Wi-Fi / Airplane Mode.
+function Bluetooth:setEnabled(enable)
+    if enable then
+        self:ensureUhidAccess()
+        os.execute("lipc-set-prop com.lab126.btfd BTenable 1 2>/dev/null")
+        os.execute("(echo enable; sleep 1) | timeout 3 ace_bt_cli >/dev/null 2>&1")
+        logger.info("MicroMod: Bluetooth enabled (Wi-Fi untouched)")
+    else
+        os.execute("lipc-set-prop com.lab126.btfd BTenable 0 2>/dev/null")
+        os.execute("(echo disable; sleep 1) | timeout 3 ace_bt_cli >/dev/null 2>&1")
+        logger.info("MicroMod: Bluetooth disabled")
+    end
+    return self:isEnabled()
+end
+
+--- Return list of bonded Bluetooth MAC addresses.
+function Bluetooth:getBondedDevices()
+    local out = runCapture("(echo bondedlist; sleep 1) | timeout 3 ace_bt_cli")
+    local devices = {}
+    local seen = {}
+    for mac in out:gmatch("(%x%x:%x%x:%x%x:%x%x:%x%x:%x%x)") do
+        local up = mac:upper()
+        if not seen[up] then
+            seen[up] = true
+            table.insert(devices, up)
+        end
+    end
+    return devices
+end
+
+--- Pair a Classic Bluetooth HID device directly by MAC address.
+function Bluetooth:pair(mac)
+    local normalized = trim(mac):upper():gsub("%-", ":")
+    if not isValidMac(normalized) then
+        return false, "Invalid MAC address (expected AA:BB:CC:DD:EE:FF)"
+    end
+    self:ensureUhidAccess()
+    if not self:isEnabled() then
+        self:setEnabled(true)
+    end
+    local cmd = string.format(
+        "(echo 'pair %s'; sleep 6) | timeout 8 ace_bt_cli",
+        normalized
+    )
+    local out = runCapture(cmd)
+    if out:match("state:%s*BONDED") then
+        logger.info("MicroMod: bonded with", normalized)
+        return true, normalized
+    end
+    return false, "Pairing timed out. Ensure the controller is in K-Mode pairing (fast blink)."
+end
+
+--- Unpair a bonded Bluetooth MAC address.
+function Bluetooth:unpair(mac)
+    local normalized = trim(mac):upper():gsub("%-", ":")
+    if not isValidMac(normalized) then
+        return false, "Invalid MAC address"
+    end
+    local cmd = string.format("(echo 'unpair %s'; sleep 2) | timeout 4 ace_bt_cli", normalized)
+    runCapture(cmd)
+    return true
+end
+
+--- Find the hidraw device node (/dev/hidrawX) belonging to the 8BitDo Micro (2DC8:9021).
+function Bluetooth:findHidrawDevice()
+    local out = runCapture("grep -l -i 'HID_ID=0005:00002DC8:00009021' /sys/class/hidraw/hidraw*/device/uevent")
+    local dev = out:match("/sys/class/hidraw/(hidraw%d+)/")
+    if dev then
+        return "/dev/" .. dev
+    end
+    -- Fallback: match by HID_NAME
+    local name_out = runCapture("grep -l -i '8BitDo Micro' /sys/class/hidraw/hidraw*/device/uevent")
+    local name_dev = name_out:match("/sys/class/hidraw/(hidraw%d+)/")
+    if name_dev then
+        return "/dev/" .. name_dev
+    end
+    return nil
+end
+
+--- Parse /proc/bus/input/devices to locate the controller's /dev/input/eventX node.
+function Bluetooth:findInputDevice(custom_match)
+    local f = io.open(INPUT_DEVICES_PATH, "r")
+    if not f then
+        return nil
+    end
+    local content = f:read("*a") or ""
+    f:close()
+
+    local needle = (custom_match or self.name_match or "8BitDo Micro"):lower()
+    for block in content:gmatch("(.-)\n\n") do
+        local name = block:match('N:%s*Name="([^"]+)"') or ""
+        local vendor = (block:match("Vendor=(%x+)") or ""):lower()
+        local product = (block:match("Product=(%x+)") or ""):lower()
+        local event_node = block:match("H:%s*Handlers=[^\n]*(event%d+)")
+
+        local is_micro = (vendor == MICRO_VENDOR and product == MICRO_PRODUCT)
+        local matches_name = (needle ~= "" and name:lower():find(needle, 1, true) ~= nil)
+
+        if event_node and (is_micro or matches_name) then
+            return {
+                name = name,
+                event_path = "/dev/input/" .. event_node,
+                hidraw_path = self:findHidrawDevice(),
+                vendor = vendor,
+                product = product,
+            }
+        end
+    end
+    return nil
+end
+
+return Bluetooth

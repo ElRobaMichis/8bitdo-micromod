@@ -110,6 +110,132 @@ pub fn ascii_to_hid(ch: u8) -> (u8, u8) {
     }
 }
 
+// Multi-Host Bluetooth Profile Switching (BT 1..4, Easy-Switch style)
+pub const KC_BT1: u8 = 0xCC;
+pub const KC_BT2: u8 = 0xCD;
+pub const KC_BT3: u8 = 0xCF;
+pub const KC_BT4: u8 = 0xDE;
+
+pub const BT_HOST_MAGIC: u32 = 0x4254_3453; // "BT4S"
+pub const NUM_BT_HOSTS: usize = 4;
+pub const BT_KREC_SIZE: usize = 28; // 0x1C bytes per mode in 0x0107E000 (K-Mode @ +56)
+pub const BT_NVRAM_SIZE: usize = 170; // 0xAA bytes in 0x0107F000 (5 x 34-byte BTstack entries)
+
+#[inline(always)]
+pub fn bt_host_for_keycode(code: u8) -> Option<u8> {
+    match code {
+        KC_BT1 => Some(0),
+        KC_BT2 => Some(1),
+        KC_BT3 => Some(2),
+        KC_BT4 => Some(3),
+        _ => None,
+    }
+}
+
+/// Detect a `BT 1..4` key press directly from raw GPIO buttons while disconnected
+/// (when `micromod_qmk_report` is not running). Supports both Layer 0 and Layer 1
+/// (`MO(1)` / `LT(1)` held simultaneously with `BT 1..4`).
+pub fn detect_bt_switch_disconnected(
+    raw_buttons: u32,
+    record_micro: &[u8; 180],
+    masks: &[u32; 16],
+    slots: &[u8; 16],
+) -> Option<u8> {
+    if raw_buttons == 0 || read_u32_le(record_micro, 0x04) != FLAG_ENABLE {
+        return None;
+    }
+    let has_l1 = read_u32_le(record_micro, 0x5C) == FLAG_ENABLE;
+    let mut l1_held = false;
+    if has_l1 {
+        let mut i = 0;
+        while i < 16 {
+            if (raw_buttons & masks[i]) != 0 && slots[i] < 20 {
+                let k0 = record_micro[0x0C + (slots[i] as usize) * 4];
+                if k0 == KC_MO1 || k0 == KC_LT1 {
+                    l1_held = true;
+                    break;
+                }
+            }
+            i += 1;
+        }
+    }
+    let mut i = 0;
+    while i < 16 {
+        if (raw_buttons & masks[i]) != 0 && slots[i] < 20 {
+            let slot = slots[i] as usize;
+            let k0 = if l1_held {
+                let l1k = record_micro[0x64 + slot * 4];
+                if l1k != 0 {
+                    l1k
+                } else {
+                    record_micro[0x0C + slot * 4]
+                }
+            } else {
+                record_micro[0x0C + slot * 4]
+            };
+            if let Some(target) = bt_host_for_keycode(k0) {
+                return Some(target);
+            }
+        }
+        i += 1;
+    }
+    None
+}
+
+/// Persistent 4-host Bluetooth pairing vault stored in unused 4KB flash sector `0x01078000`.
+/// Must stay zero-initialized (`magic == 0`) so any static instance lives in `.bss` (NOLOAD).
+#[repr(C, align(4))]
+#[derive(Clone)]
+pub struct BtHostStore {
+    pub magic: u32,
+    pub active_slot: u8,
+    pub _pad: [u8; 3],
+    pub k_records: [[u8; BT_KREC_SIZE]; NUM_BT_HOSTS],
+    pub nvram: [[u8; BT_NVRAM_SIZE]; NUM_BT_HOSTS],
+}
+
+impl BtHostStore {
+    pub const fn new() -> Self {
+        Self {
+            magic: 0,
+            active_slot: 0,
+            _pad: [0; 3],
+            k_records: [[0u8; BT_KREC_SIZE]; NUM_BT_HOSTS],
+            nvram: [[0u8; BT_NVRAM_SIZE]; NUM_BT_HOSTS],
+        }
+    }
+
+    /// Save the currently active host's live K-Mode pairing + BTstack NVRAM,
+    /// then swap in `target` (`0..3`). Returns `true` if a slot change occurred.
+    pub fn switch_slot(
+        &mut self,
+        target: u8,
+        live_k_rec: &mut [u8; BT_KREC_SIZE],
+        live_nvram: &mut [u8; BT_NVRAM_SIZE],
+    ) -> bool {
+        if target as usize >= NUM_BT_HOSTS {
+            return false;
+        }
+        if self.magic != BT_HOST_MAGIC || self.active_slot as usize >= NUM_BT_HOSTS {
+            *self = Self::new();
+            self.magic = BT_HOST_MAGIC;
+            self.active_slot = 0;
+        }
+        let cur = self.active_slot as usize;
+        let dst = target as usize;
+        // Always snapshot the current host's latest link keys first.
+        self.k_records[cur] = *live_k_rec;
+        self.nvram[cur] = *live_nvram;
+        if cur == dst {
+            return false;
+        }
+        *live_k_rec = self.k_records[dst];
+        *live_nvram = self.nvram[dst];
+        self.active_slot = target;
+        true
+    }
+}
+
 // Mouse Keys (Report ID 0x02: [buttons, dx, dy, wheel, pan])
 pub const KC_MS_UP: u8 = 0xD0;
 pub const KC_MS_DOWN: u8 = 0xD1;
@@ -469,6 +595,7 @@ pub struct TickOutput {
     pub report_len: u32,
     pub need_tick: bool,
     pub led_refresh: Option<u32>,
+    pub bt_switch_slot: Option<u8>,
 }
 
 #[inline(always)]
@@ -713,6 +840,7 @@ pub fn step_with_macros(
             report_len,
             need_tick: st.combo_secure_ts != 0,
             led_refresh,
+            bt_switch_slot: None,
         };
     }
 
@@ -944,6 +1072,7 @@ pub fn step_with_macros(
     let mut ms_fast = false;
     let mut ms_btns: u8 = 0;
 
+    let mut bt_switch_slot: Option<u8> = None;
     let mut need_tick = st.combo_stealth_ts != 0
         || st.combo_layer_ts != 0
         || st.combo_mouse_ts != 0
@@ -1139,6 +1268,11 @@ pub fn step_with_macros(
 
         match keys[0] {
             KC_MO1 | KC_TG1 | KC_LT1 | KC_MO2 | KC_TG2 | KC_OSL1 | KC_SWAP => {}
+            KC_BT1 | KC_BT2 | KC_BT3 | KC_BT4 => {
+                if down && !was_down {
+                    bt_switch_slot = bt_host_for_keycode(keys[0]);
+                }
+            }
             KC_LLCK => {
                 if down && !was_down {
                     if mo2_active {
@@ -1666,6 +1800,7 @@ pub fn step_with_macros(
         report_len,
         need_tick,
         led_refresh,
+        bt_switch_slot,
     }
 }
 

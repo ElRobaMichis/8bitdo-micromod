@@ -1195,3 +1195,101 @@ fn prop_podcast_fast_forward_and_rewind_consumer_reports() {
     assert_eq!(rw.report_len, 4);
     assert_eq!(&rw.report[..4], &[0xA1, 0x03, 0xB4, 0x00]);
 }
+
+#[test]
+fn prop_multihost_bt_vault_and_switch_keycodes() {
+    // 1. Vault preserves all 4 independent K-Mode pairings + BTstack NVRAM roundtrip
+    let mut vault = engine::BtHostStore::new();
+    let mut k_live = [0x11u8; engine::BT_KREC_SIZE];
+    let mut nv_live = [0xA1u8; engine::BT_NVRAM_SIZE];
+
+    // First switch 0 -> 1 backs up existing host 0 and loads blank host 1
+    assert!(vault.switch_slot(1, &mut k_live, &mut nv_live));
+    assert_eq!(vault.active_slot, 1);
+    assert_eq!(k_live, [0u8; engine::BT_KREC_SIZE]);
+    assert_eq!(nv_live, [0u8; engine::BT_NVRAM_SIZE]);
+
+    // Simulate pairing host 1 (e.g. PC), then switching to host 2 (e.g. iPad)
+    k_live = [0x22u8; engine::BT_KREC_SIZE];
+    nv_live = [0xB2u8; engine::BT_NVRAM_SIZE];
+    assert!(vault.switch_slot(2, &mut k_live, &mut nv_live));
+    assert_eq!(vault.active_slot, 2);
+
+    // Switching to same slot is a no-op (returns false)
+    assert!(!vault.switch_slot(2, &mut k_live, &mut nv_live));
+
+    // Switch back to host 0 (Kindle) -> exact original pairing restored!
+    assert!(vault.switch_slot(0, &mut k_live, &mut nv_live));
+    assert_eq!(k_live, [0x11u8; engine::BT_KREC_SIZE]);
+    assert_eq!(nv_live, [0xA1u8; engine::BT_NVRAM_SIZE]);
+
+    // Switch back to host 1 (PC) -> exact PC pairing restored!
+    assert!(vault.switch_slot(1, &mut k_live, &mut nv_live));
+    assert_eq!(k_live, [0x22u8; engine::BT_KREC_SIZE]);
+    assert_eq!(nv_live, [0xB2u8; engine::BT_NVRAM_SIZE]);
+
+    // 2. Engine emits bt_switch_slot on key-down edge only for BT1..BT4
+    let (masks, slots, defaults) = micro_hw_tables();
+    let a = mask_for_slot(&slots, 0);
+    let b = mask_for_slot(&slots, 1);
+    let x = mask_for_slot(&slots, 2);
+    let y = mask_for_slot(&slots, 3);
+    let rec = make_record(
+        &[
+            (0, [engine::KC_BT1, 0, 0, 0]),
+            (1, [engine::KC_BT2, 0, 0, 0]),
+            (2, [engine::KC_BT3, 0, 0, 0]),
+            (3, [engine::KC_BT4, 0, 0, 0]),
+        ],
+        &[],
+        false,
+    );
+    let mut st = QmkState::new();
+    assert_eq!(
+        step(&mut st, 1000, a, 2, &rec, &masks, &slots, &defaults).bt_switch_slot,
+        Some(0)
+    );
+    // Holding the same button must NOT re-trigger
+    assert_eq!(
+        step(&mut st, 1020, a, 2, &rec, &masks, &slots, &defaults).bt_switch_slot,
+        None
+    );
+    step(&mut st, 1040, 0, 2, &rec, &masks, &slots, &defaults);
+    assert_eq!(
+        step(&mut st, 1060, b, 2, &rec, &masks, &slots, &defaults).bt_switch_slot,
+        Some(1)
+    );
+    step(&mut st, 1080, 0, 2, &rec, &masks, &slots, &defaults);
+    assert_eq!(
+        step(&mut st, 1100, x, 2, &rec, &masks, &slots, &defaults).bt_switch_slot,
+        Some(2)
+    );
+    step(&mut st, 1120, 0, 2, &rec, &masks, &slots, &defaults);
+    assert_eq!(
+        step(&mut st, 1140, y, 2, &rec, &masks, &slots, &defaults).bt_switch_slot,
+        Some(3)
+    );
+
+    // 3. Disconnected BT 1..4 detection works both on Layer 0 and with MO(1) held for Layer 1
+    let l2 = mask_for_slot(&slots, 6);
+    let rec_l1 = make_record(
+        &[(6, [engine::KC_MO1, 0, 0, 0])],
+        &[
+            (0, [engine::KC_BT1, 0, 0, 0]),
+            (1, [engine::KC_BT2, 0, 0, 0]),
+        ],
+        false,
+    );
+    assert_eq!(
+        engine::detect_bt_switch_disconnected(a, &rec_l1, &masks, &slots),
+        None
+    );
+    assert_eq!(
+        engine::detect_bt_switch_disconnected(l2 | a, &rec_l1, &masks, &slots),
+        Some(0)
+    );
+    assert_eq!(
+        engine::detect_bt_switch_disconnected(l2 | b, &rec_l1, &masks, &slots),
+        Some(1)
+    );
+}

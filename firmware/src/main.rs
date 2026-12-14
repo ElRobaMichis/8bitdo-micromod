@@ -6,7 +6,10 @@ mod engine;
 use core::arch::global_asm;
 use core::panic::PanicInfo;
 use core::ptr::{read_volatile, write_volatile};
-use engine::{MacroStore, QmkState, MACRO_FLASH_MAGIC, MACRO_SLOT_SIZE, NUM_MACROS};
+use engine::{
+    BtHostStore, MacroStore, QmkState, BT_HOST_MAGIC, BT_KREC_SIZE, BT_NVRAM_SIZE,
+    MACRO_FLASH_MAGIC, MACRO_SLOT_SIZE, NUM_BT_HOSTS, NUM_MACROS,
+};
 
 #[panic_handler]
 fn panic(_info: &PanicInfo) -> ! {
@@ -23,13 +26,28 @@ const MODE_VAR_ADDR: usize = 0x0002_01AC; // u8 active controller mode (2 = K-Mo
 const DIRTY_FLASH_ADDR: usize = 0x0002_06E0; // u8 dirty flag checked by save_record_micro()
 const DEFAULT_KEYS_ADDR: usize = 0x0102_95F3; // 16-byte factory default K-mode keys
 const MACRO_FLASH_ADDR: usize = 0x0107_6000; // Unused 4KB flash sector for M0..M7 macros
+const BT_HOST_FLASH_ADDR: usize = 0x0107_8000; // Unused 4KB flash sector for 4-host BT vault
+const BT_PAIR_FLASH_ADDR: usize = 0x0107_E000; // Stock 3 x 28-byte mode pairing records (K @ +56)
+const BT_NVRAM_FLASH_ADDR: usize = 0x0107_F000; // Stock 170-byte (0xAA) BTstack link-key NVRAM
+const BT_CONN_STATE_ADDR: usize = 0x0002_0682; // u8 BT connection state (2 = connected)
+const BOOT_MAGIC_ADDR: usize = 0x0002_FFF0; // 0x11223344 = normal warm app reboot, 0x5A5AA5A5 = bootloader
+const WARM_REBOOT_MAGIC: u32 = 0x1122_3344;
 
 const GET_MILLIS_FN: usize = 0x0102_48F4 | 1; // Thumb fn() -> u32 (ms = ticks * period)
-const LED_SET_FN: usize = 0x0102_3C94 | 1; // Thumb fn(mask: u32, val: u32)
+const LED_SET_FN: usize = 0x0102_3C94 | 1; // Thumb fn(mask: u32, val: u32) (bit0=R, bit1=G, bit2=B)
 const SAVE_RECORD_FN: usize = 0x0102_0988 | 1; // Thumb fn() -> saves record_micro to 0x01077000
 const FLASH_ERASE_FN: usize = 0x0101_B9D4 | 1; // Thumb fn(addr: u32, len: u32)
 const FLASH_WRITE_FN: usize = 0x0101_BA54 | 1; // Thumb fn(dst: u32, src: *const u32, words: u32)
 const FLASH_READ_FN: usize = 0x0102_6284 | 1; // Thumb fn(src: u32, dst: *mut u8, len_bytes: u32)
+const FLASH_ERASE_SEC_FN: usize = 0x0102_62C0 | 1; // Thumb fn(addr: u32) -> erases 4KB flash sector
+const FLASH_WRITE_SEC_FN: usize = 0x0102_62E8 | 1; // Thumb fn(dst: u32, src: *const u8, len: u32)
+const BT_SET_MAC_FN: usize = 0x0101_9FC8 | 1; // Thumb fn(mac6: *mut u8) -> u32
+const BT_DISCONNECT_FN: usize = 0x0101_8AC8 | 1; // Thumb fn() -> drops active BT link cleanly
+const DELAY_TICKS_FN: usize = 0x0101_B3C2 | 1; // Thumb fn(ticks: u32)
+const SYSTICK_DISABLE_FN: usize = 0x0102_1438 | 1; // Thumb fn() -> disables SysTick before reset
+const SET_WARM_MAGIC_FN: usize = 0x0102_0AC0 | 1; // Thumb fn() -> writes 0x20210624 to 0x0002FFF4
+const READ_BUTTONS_FN: usize = 0x0102_00C4 | 1; // Thumb fn() -> u32 raw GPIO button bitmask
+const SYS_SOFT_RESET_FN: usize = 0x0101_80D4 | 1; // Thumb fn() -> ! (YC3121-L native soft reset)
 const BT_GET_HANDLE_FN: usize = 0x0102_5B90 | 1; // Thumb fn(u32) -> u32
 const BT_SEND_HID_FN: usize = 0x0102_60F4 | 1; // Thumb fn(handle: u32, buf: *const u8, len: u32)
 
@@ -38,6 +56,7 @@ const BT_SEND_HID_FN: usize = 0x0102_60F4 | 1; // Thumb fn(handle: u32, buf: *co
 //   +0x00: micromod_led_filter_asm (r0=mask, r1=val) -> r4=filtered val, r5=mask
 //   +0x04: micromod_qmk_report(raw_buttons, r1, r2, out_buf, transport) -> len
 //   +0x08: micromod_bt_out_hook_asm (r4=buf, r5=len) -> returns r0 = current_mode
+//   +0x0C: micromod_mac_hook (r0=mac6) -> offsets K-Mode MAC by active BT slot (0..3)
 // ============================================================================
 global_asm!(
     r#"
@@ -51,6 +70,8 @@ global_asm!(
         b micromod_qmk_report       @ 0x0102B004
         nop
         b micromod_bt_out_hook_asm  @ 0x0102B008
+        nop
+        b micromod_mac_hook         @ 0x0102B00C
         nop
     "#
 );
@@ -95,6 +116,152 @@ static mut STATE: QmkState = QmkState::new();
 static mut MACROS: MacroStore = MacroStore::new();
 static mut MACROS_INIT_MAGIC: u32 = 0;
 static mut VIA_TX_BUF: [u8; 34] = [0u8; 34];
+static mut BT_HOSTS: BtHostStore = BtHostStore::new();
+static mut ACTIVE_BT_SLOT: u8 = 0;
+static mut FORCE_LED_VISIBLE: bool = false;
+static mut IN_BT_SWITCH: bool = false;
+
+/// Blink the BLUE front LED (bit 2 = 0x04) `count` times (1..4) so the user always
+/// sees which BT host is active (even if Stealth LED is enabled).
+fn blink_bt_slot(count: u8) {
+    unsafe {
+        FORCE_LED_VISIBLE = true;
+        let led_fn: extern "C" fn(u32, u32) = core::mem::transmute(LED_SET_FN);
+        let delay: extern "C" fn(u32) = core::mem::transmute(DELAY_TICKS_FN);
+        led_fn(7, 0);
+        delay(12);
+        let mut k = 0;
+        while k < count {
+            led_fn(7, 4); // Bit 2 = Blue LED only (R=1, G=2, B=4)
+            delay(15);
+            led_fn(7, 0);
+            delay(15);
+            k += 1;
+        }
+        FORCE_LED_VISIBLE = false;
+    }
+}
+
+/// Boot MAC hook @ 0x0101A790 (replaces `bl 0x01019FC8`).
+/// Offsets K-Mode's local BD_ADDR[0] by active BT host slot (0..3) so each host
+/// sees a distinct Bluetooth address and link keys never collide.
+#[no_mangle]
+pub extern "C" fn micromod_mac_hook(mac6: *mut u8) -> u32 {
+    unsafe {
+        ACTIVE_BT_SLOT = 0;
+        if !mac6.is_null() && read_u8(MODE_VAR_ADDR) == 2 {
+            let mut hdr = [0u8; 8];
+            let read_fn: extern "C" fn(u32, *mut u8, u32) = core::mem::transmute(FLASH_READ_FN);
+            read_fn(BT_HOST_FLASH_ADDR as u32, hdr.as_mut_ptr(), 8);
+            let magic = u32::from_le_bytes([hdr[0], hdr[1], hdr[2], hdr[3]]);
+            let slot = hdr[4];
+            if magic == BT_HOST_MAGIC && (slot as usize) < NUM_BT_HOSTS {
+                ACTIVE_BT_SLOT = slot;
+                if slot != 0 {
+                    let b0 = read_volatile(mac6);
+                    write_volatile(mac6, b0.wrapping_add(slot));
+                }
+            }
+        }
+        let set_mac: extern "C" fn(*mut u8) -> u32 = core::mem::transmute(BT_SET_MAC_FN);
+        set_mac(mac6)
+    }
+}
+
+/// Atomically save the current host's K-Mode pairing + BTstack NVRAM into
+/// `0x01078000`, swap in `target` (0..3), and soft-reset the YC3121-L so the
+/// radio boots straight into the selected Bluetooth host in ~300 ms.
+fn switch_bt_host(target: u8) {
+    if (target as usize) >= NUM_BT_HOSTS {
+        return;
+    }
+    unsafe {
+        if IN_BT_SWITCH {
+            return;
+        }
+        IN_BT_SWITCH = true;
+        let read_fn: extern "C" fn(u32, *mut u8, u32) = core::mem::transmute(FLASH_READ_FN);
+        let erase_sec: extern "C" fn(u32) = core::mem::transmute(FLASH_ERASE_SEC_FN);
+        let write_sec: extern "C" fn(u32, *const u8, u32) =
+            core::mem::transmute(FLASH_WRITE_SEC_FN);
+
+        let vault = &mut *(&raw mut BT_HOSTS);
+        let vault_len = core::mem::size_of::<BtHostStore>() as u32;
+        read_fn(
+            BT_HOST_FLASH_ADDR as u32,
+            vault as *mut BtHostStore as *mut u8,
+            vault_len,
+        );
+
+        let mut pair_all = [0u8; 84]; // 3 modes (S, D, K) x 28 bytes
+        read_fn(BT_PAIR_FLASH_ADDR as u32, pair_all.as_mut_ptr(), 84);
+
+        let mut nvram = [0u8; BT_NVRAM_SIZE];
+        read_fn(
+            BT_NVRAM_FLASH_ADDR as u32,
+            nvram.as_mut_ptr(),
+            BT_NVRAM_SIZE as u32,
+        );
+
+        let mut k_rec = [0u8; BT_KREC_SIZE];
+        let mut i = 0;
+        while i < BT_KREC_SIZE {
+            k_rec[i] = pair_all[56 + i];
+            i += 1;
+        }
+
+        if !vault.switch_slot(target, &mut k_rec, &mut nvram) {
+            // Already on this slot: still blink BLUE (target + 1) times to confirm!
+            blink_bt_slot(target + 1);
+            IN_BT_SWITCH = false;
+            return;
+        }
+
+        i = 0;
+        while i < BT_KREC_SIZE {
+            pair_all[56 + i] = k_rec[i];
+            i += 1;
+        }
+
+        // Persist updated vault (0x01078000), K-mode record (0x0107E000), and NVRAM (0x0107F000)
+        erase_sec(BT_HOST_FLASH_ADDR as u32);
+        write_sec(
+            BT_HOST_FLASH_ADDR as u32,
+            vault as *const BtHostStore as *const u8,
+            vault_len,
+        );
+
+        erase_sec(BT_PAIR_FLASH_ADDR as u32);
+        write_sec(BT_PAIR_FLASH_ADDR as u32, pair_all.as_ptr(), 84);
+
+        erase_sec(BT_NVRAM_FLASH_ADDR as u32);
+        write_sec(
+            BT_NVRAM_FLASH_ADDR as u32,
+            nvram.as_ptr(),
+            BT_NVRAM_SIZE as u32,
+        );
+
+        // Visual feedback: blink BLUE LED 1..4 times for BT 1..4 before rebooting
+        blink_bt_slot(target + 1);
+
+        // Exact stock warm-reboot sequence (0x010263FA..0x01026408):
+        // 1. Clean HCI disconnect (only if currently connected)
+        let delay: extern "C" fn(u32) = core::mem::transmute(DELAY_TICKS_FN);
+        if read_u8(BT_CONN_STATE_ADDR) == 2 {
+            let bt_disc: extern "C" fn() = core::mem::transmute(BT_DISCONNECT_FN);
+            bt_disc();
+            delay(10);
+        }
+        // 2. Disable SysTick IRQ, write warm-reboot magic (0x20210624 + 0x11223344), and reset!
+        let systick_off: extern "C" fn() = core::mem::transmute(SYSTICK_DISABLE_FN);
+        let set_warm: extern "C" fn() = core::mem::transmute(SET_WARM_MAGIC_FN);
+        let reset: extern "C" fn() -> ! = core::mem::transmute(SYS_SOFT_RESET_FN);
+        systick_off();
+        set_warm();
+        write_volatile(BOOT_MAGIC_ADDR as *mut u32, WARM_REBOOT_MAGIC);
+        reset();
+    }
+}
 
 fn ensure_macros_loaded() -> &'static mut MacroStore {
     unsafe {
@@ -158,6 +325,39 @@ fn read_u32(addr: usize) -> u32 {
 
 #[no_mangle]
 pub extern "C" fn micromod_is_stealth_led() -> u32 {
+    if unsafe { FORCE_LED_VISIBLE } {
+        return 0;
+    }
+    // Also poll BT 1..4 switches while disconnected in K-Mode so users can switch
+    // out of an unpaired/sleeping slot without needing an active Bluetooth link!
+    if unsafe { !IN_BT_SWITCH } && read_u8(MODE_VAR_ADDR) == 2 && read_u8(BT_CONN_STATE_ADDR) != 2 {
+        let raw_buttons = unsafe {
+            let read_btns: extern "C" fn() -> u32 = core::mem::transmute(READ_BUTTONS_FN);
+            read_btns()
+        };
+        if raw_buttons != 0 {
+            let mut record = [0u8; 180];
+            let mut i = 0;
+            while i < 180 {
+                record[i] = read_u8(RECORD_MICRO_ADDR + i);
+                i += 1;
+            }
+            let mut masks = [0u32; 16];
+            let mut slots = [0u8; 16];
+            i = 0;
+            while i < 16 {
+                let entry = BUTTON_TABLE_ADDR + i * 12;
+                masks[i] = read_u32(entry);
+                slots[i] = read_u8(entry + 4);
+                i += 1;
+            }
+            if let Some(target) =
+                engine::detect_bt_switch_disconnected(raw_buttons, &record, &masks, &slots)
+            {
+                switch_bt_host(target);
+            }
+        }
+    }
     let cfg_stealth = read_u8(RECORD_MICRO_ADDR + 0x58);
     let st = unsafe { &*(&raw const STATE) };
     if st.is_stealth_led(cfg_stealth) {
@@ -221,6 +421,10 @@ pub extern "C" fn micromod_via_rx(buf: *const u8, len: u32) -> u32 {
                         tx[2 + i] = rep[i];
                         i += 1;
                     }
+                    // Include active BT host slot (0..3) in VIA INFO byte 8
+                    if rep[0] == engine::VIA_CMD_INFO {
+                        tx[2 + 8] = ACTIVE_BT_SLOT;
+                    }
                     let get_h: extern "C" fn(u32) -> u32 = core::mem::transmute(BT_GET_HANDLE_FN);
                     let send_h: extern "C" fn(u32, *const u8, u32) =
                         core::mem::transmute(BT_SEND_HID_FN);
@@ -276,6 +480,10 @@ pub extern "C" fn micromod_qmk_report(
         &defaults,
         macros,
     );
+
+    if let Some(target_slot) = out.bt_switch_slot {
+        switch_bt_host(target_slot);
+    }
 
     if let Some(led_val) = out.led_refresh {
         unsafe {

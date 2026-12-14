@@ -22,15 +22,15 @@ A native KOReader plugin that turns the **8BitDo Micro** (with either **MicroMod
 2. Restart KOReader.
 3. Open **Tools → MicroMod Controller**.
 
-## Pairing your 8BitDo Micro (first time)
+## Pairing your 8BitDo Micro (first time — 1 tap, no MAC typing)
 
 1. Set the mode switch on your 8BitDo Micro to **K**.
 2. Power it on and hold the small **Pair** button for 3 seconds until the LED blinks rapidly.
-3. In KOReader, open **Tools → MicroMod Controller → Bluetooth & power → Pair new controller by MAC...** and enter your controller's MAC address (starts with `E4:17:D8:...`).
+3. In KOReader, open **Tools → MicroMod Controller → Bluetooth & power → Scan & pair controller...** and tap **8BitDo Micro gamepad** when it appears.
 4. Press any button on the 8BitDo Micro — it connects automatically and stays paired across sleep/wake cycles.
 
-> **Why did stock Kindle block Bluetooth keyboards?**
-> Kindle's `btmanagerd` already includes full Bluetooth HID Host support, but `/dev/uhid` ships with `root:root 0660` permissions so `btmanagerd` gets `Permission denied`. `micromod.koplugin` applies `chmod 666 /dev/uhid` cleanly in RAM on start and wake without modifying the root filesystem.
+> **How does automatic discovery work when Kindle hides HID devices?**
+> Amazon's `btmanagerd` filters out Bluetooth keyboards/controllers (`CoD = Peripheral`) from standard scan callbacks and leaves `/dev/uhid` at `root:root 0660`. `micromod.koplugin` captures raw HCI Extended Inquiry Results (`0x2F`) during a 6-second scan (then deletes the temp log) and sets `chmod 666 /dev/uhid` cleanly in RAM — zero rootfs modifications.
 
 ## Default Button Layout (Factory K-Mode)
 

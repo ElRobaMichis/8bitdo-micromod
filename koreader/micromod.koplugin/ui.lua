@@ -5,6 +5,7 @@ Single responsibility: construct the plugin's Tools menu, Learn-Button capture
 dialog, MAC pairing dialog, and live MicroMod hardware toggles.
 --]]--
 
+local ButtonDialog = require("ui/widget/buttondialog")
 local ConfirmBox = require("ui/widget/confirmbox")
 local InfoMessage = require("ui/widget/infomessage")
 local InputDialog = require("ui/widget/inputdialog")
@@ -311,10 +312,90 @@ function UI:_openCaptureForCustomPlugin()
     end)
 end
 
+function UI:_pairAndNotify(mac)
+    self:_toast(_("Pairing... please wait"), 2)
+    UIManager:nextTick(function()
+        local ok, res = self.bluetooth:pair(mac)
+        if ok then
+            self.settings:set("paired_mac", res)
+            self.plugin:refreshConnection()
+            self:_toast(T(_("Paired with %1!\nPress any button on the controller to connect."), res), 4)
+        else
+            self:_toast(T(_("Pairing failed: %1"), res), 4)
+        end
+    end)
+end
+
+function UI:_openScanAndPairDialog()
+    local scanning = InfoMessage:new{
+        text = _("Scanning for Bluetooth controllers (6s)...\n\nMake sure your 8BitDo Micro is in K-Mode and blinking rapidly (hold Pair 3s)."),
+    }
+    UIManager:show(scanning)
+    UIManager:forceRePaint()
+
+    UIManager:nextTick(function()
+        local devices = self.bluetooth:scanDevices(6)
+        UIManager:close(scanning)
+
+        local buttons = {}
+        for _, dev in ipairs(devices) do
+            local label = dev.name ~= ""
+                and string.format("%s  (%s)", dev.name, dev.mac)
+                or dev.mac
+            table.insert(buttons, {
+                {
+                    text = label,
+                    callback = function()
+                        UIManager:close(self._scan_dialog)
+                        self._scan_dialog = nil
+                        self:_pairAndNotify(dev.mac)
+                    end,
+                },
+            })
+        end
+
+        table.insert(buttons, {
+            {
+                text = _("Rescan"),
+                callback = function()
+                    UIManager:close(self._scan_dialog)
+                    self._scan_dialog = nil
+                    self:_openScanAndPairDialog()
+                end,
+            },
+            {
+                text = _("Enter MAC..."),
+                callback = function()
+                    UIManager:close(self._scan_dialog)
+                    self._scan_dialog = nil
+                    self:_openPairDialog()
+                end,
+            },
+            {
+                text = _("Cancel"),
+                callback = function()
+                    UIManager:close(self._scan_dialog)
+                    self._scan_dialog = nil
+                end,
+            },
+        })
+
+        local title = #devices > 0
+            and _("Tap your controller to pair:")
+            or _("No controllers found. Hold Pair for 3s (fast blink) and tap Rescan.")
+
+        self._scan_dialog = ButtonDialog:new{
+            title = title,
+            buttons = buttons,
+        }
+        UIManager:show(self._scan_dialog)
+    end)
+end
+
 function UI:_openPairDialog()
     local dialog
     dialog = InputDialog:new{
-        title = _("Pair 8BitDo Micro by MAC"),
+        title = _("Pair controller by MAC"),
         input = self.settings:get("paired_mac") or "",
         input_hint = "E4:17:D8:XX:XX:XX",
         description = _("Put your 8BitDo Micro in K-Mode and hold Pair for 3s (fast blink), then enter its Bluetooth MAC."),
@@ -332,17 +413,7 @@ function UI:_openPairDialog()
                     callback = function()
                         local mac = dialog:getInputText()
                         UIManager:close(dialog)
-                        self:_toast(_("Pairing... please wait"), 2)
-                        UIManager:nextTick(function()
-                            local ok, res = self.bluetooth:pair(mac)
-                            if ok then
-                                self.settings:set("paired_mac", res)
-                                self.plugin:refreshConnection()
-                                self:_toast(T(_("Paired with %1!\nPress any button on the controller to connect."), res), 4)
-                            else
-                                self:_toast(T(_("Pairing failed: %1"), res), 4)
-                            end
-                        end)
+                        self:_pairAndNotify(mac)
                     end,
                 },
             },
@@ -398,9 +469,9 @@ function UI:_buildBluetoothSubMenu()
             end,
         },
         {
-            text = _("Pair new controller by MAC..."),
+            text = _("Scan & pair controller..."),
             callback = function()
-                self:_openPairDialog()
+                self:_openScanAndPairDialog()
             end,
         },
         {

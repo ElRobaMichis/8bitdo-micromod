@@ -13,8 +13,10 @@ Bluetooth.__index = Bluetooth
 
 local UHID_PATH = "/dev/uhid"
 local INPUT_DEVICES_PATH = "/proc/bus/input/devices"
+local BTSNOOP_PATH = "/mnt/us/bt_snoop_log"
 local MICRO_VENDOR = "2dc8"
 local MICRO_PRODUCT = "9021"
+local MICRO_OUI_PREFIX = "E4:17:D8:"
 
 local function runCapture(cmd)
     local pipe = io.popen(cmd .. " 2>/dev/null", "r")
@@ -87,6 +89,119 @@ function Bluetooth:getBondedDevices()
             table.insert(devices, up)
         end
     end
+    return devices
+end
+
+--- Parse Complete/Shortened Local Name from Bluetooth Extended Inquiry Response (EIR).
+local function parseEirName(eir)
+    local i = 1
+    local len = #eir
+    while i <= len do
+        local field_len = eir:byte(i)
+        if not field_len or field_len == 0 or (i + field_len) > len then
+            break
+        end
+        local field_type = eir:byte(i + 1)
+        if field_type == 0x08 or field_type == 0x09 then
+            return eir:sub(i + 2, i + field_len)
+        end
+        i = i + 1 + field_len
+    end
+    return ""
+end
+
+--- Parse raw HCI Inquiry Results from a Fluoride btsnoop log.
+-- Amazon's btmanagerd filters out HID devices (CoD=Peripheral) from classic scan
+-- callbacks, so reading raw HCI 0x2F / 0x22 / 0x02 events discovers keyboards
+-- and controllers automatically with zero MAC typing.
+local function parseBtsnoopDevices(path)
+    local f = io.open(path, "rb")
+    if not f then
+        return {}
+    end
+    local data = f:read("*a") or ""
+    f:close()
+
+    local found = {}
+    local pos = 17 -- skip 16-byte btsnoop header
+    local total = #data
+
+    while pos + 24 <= total do
+        local b1, b2, b3, b4 = data:byte(pos + 4, pos + 7)
+        local inc_len = ((b1 * 256 + b2) * 256 + b3) * 256 + b4
+        local pkt_start = pos + 24
+        local pkt_end = pkt_start + inc_len - 1
+        if pkt_end > total then
+            break
+        end
+
+        local hci_type, evt_code = data:byte(pkt_start, pkt_start + 1)
+        if hci_type == 0x04 and (evt_code == 0x2F or evt_code == 0x22 or evt_code == 0x02) then
+            local m1, m2, m3, m4, m5, m6 = data:byte(pkt_start + 4, pkt_start + 9)
+            if m6 then
+                local mac = string.format("%02X:%02X:%02X:%02X:%02X:%02X", m6, m5, m4, m3, m2, m1)
+                local name = ""
+                local rssi = -100
+                if evt_code == 0x2F and inc_len >= 19 then
+                    local raw_rssi = data:byte(pkt_start + 17)
+                    if raw_rssi then
+                        rssi = raw_rssi > 127 and (raw_rssi - 256) or raw_rssi
+                    end
+                    name = parseEirName(data:sub(pkt_start + 18, pkt_end))
+                end
+                local entry = found[mac]
+                if not entry then
+                    found[mac] = { mac = mac, name = name, rssi = rssi }
+                else
+                    if name ~= "" then
+                        entry.name = name
+                    end
+                    if rssi > entry.rssi then
+                        entry.rssi = rssi
+                    end
+                end
+            end
+        end
+        pos = pkt_end + 1
+    end
+
+    local list = {}
+    for _, dev in pairs(found) do
+        table.insert(list, dev)
+    end
+    table.sort(list, function(a, b)
+        local a_micro = a.mac:sub(1, #MICRO_OUI_PREFIX) == MICRO_OUI_PREFIX
+            or a.name:lower():find("8bitdo", 1, true) ~= nil
+        local b_micro = b.mac:sub(1, #MICRO_OUI_PREFIX) == MICRO_OUI_PREFIX
+            or b.name:lower():find("8bitdo", 1, true) ~= nil
+        if a_micro ~= b_micro then
+            return a_micro
+        end
+        if (a.name ~= "") ~= (b.name ~= "") then
+            return a.name ~= ""
+        end
+        return a.rssi > b.rssi
+    end)
+    return list
+end
+
+--- Scan nearby Classic Bluetooth devices (including HID controllers hidden by stock UI).
+function Bluetooth:scanDevices(duration_s)
+    local secs = tonumber(duration_s) or 6
+    self:ensureUhidAccess()
+    if not self:isEnabled() then
+        self:setEnabled(true)
+    end
+    os.remove(BTSNOOP_PATH)
+    local cmd = string.format(
+        "(echo enableHCI; sleep 1; echo 'classic scan'; sleep %d; echo 'classic stopscan'; sleep 1; echo disableHCI; sleep 1) | timeout %d ace_bt_cli",
+        secs,
+        secs + 6
+    )
+    runCapture(cmd)
+    local devices = parseBtsnoopDevices(BTSNOOP_PATH)
+    os.remove(BTSNOOP_PATH)
+    logger.info("MicroMod: scan discovered", #devices, "device(s)")
     return devices
 end
 

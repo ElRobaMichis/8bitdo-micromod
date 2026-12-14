@@ -30,6 +30,8 @@ const BT_HOST_FLASH_ADDR: usize = 0x0107_8000; // Unused 4KB flash sector for 4-
 const BT_PAIR_FLASH_ADDR: usize = 0x0107_E000; // Stock 3 x 28-byte mode pairing records (K @ +56)
 const BT_NVRAM_FLASH_ADDR: usize = 0x0107_F000; // Stock 170-byte (0xAA) BTstack link-key NVRAM
 const BT_CONN_STATE_ADDR: usize = 0x0002_0682; // u8 BT connection state (2 = connected)
+const BATTERY_PERCENT_ADDR: usize = 0x0002_0300; // u8 battery percent (1..=100) updated by 0x01025BC0
+const USB_CHARGING_ADDR: usize = 0x0002_06B2; // u8 non-zero when USB power / charging is active
 
 const GET_MILLIS_FN: usize = 0x0102_48F4 | 1; // Thumb fn() -> u32 (ms = ticks * period)
 const LED_SET_FN: usize = 0x0102_3C94 | 1; // Thumb fn(mask: u32, val: u32) (bit0=R, bit1=G, bit2=B)
@@ -390,8 +392,16 @@ pub extern "C" fn micromod_via_rx(buf: *const u8, len: u32) -> u32 {
                 i += 1;
             }
             let macros = ensure_macros_loaded();
+            let bt_slot = (unsafe { ACTIVE_BT_SLOT } & 0x03) + 1;
+            let batt = read_u8(BATTERY_PERCENT_ADDR).min(100);
+            let charging = read_u8(USB_CHARGING_ADDR) != 0;
+            let telemetry = engine::ViaTelemetry {
+                bt_slot,
+                battery_pct: batt,
+                charging,
+            };
             let (reply_opt, should_save_rec, should_save_macros) =
-                engine::via_handle_packet_full(&req, &mut record, macros);
+                engine::via_handle_packet_with_telemetry(&req, &mut record, macros, telemetry);
             // Copy updated record_micro back into RAM immediately (live in < 1ms!)
             i = 0;
             while i < 180 {
@@ -419,10 +429,6 @@ pub extern "C" fn micromod_via_rx(buf: *const u8, len: u32) -> u32 {
                     while i < 32 {
                         tx[2 + i] = rep[i];
                         i += 1;
-                    }
-                    // Include active BT host slot (0..3) in VIA INFO byte 8
-                    if rep[0] == engine::VIA_CMD_INFO {
-                        tx[2 + 8] = ACTIVE_BT_SLOT;
                     }
                     let get_h: extern "C" fn(u32) -> u32 = core::mem::transmute(BT_GET_HANDLE_FN);
                     let send_h: extern "C" fn(u32, *const u8, u32) =

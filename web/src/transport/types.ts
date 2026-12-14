@@ -10,6 +10,12 @@ export interface DeviceInfo {
   /** `true` when the controller answered the MicroMod VIA handshake; `null` when unknown (BLE). */
   micromod: boolean | null
   macroSlots: number
+  /** Active Multi-Host Bluetooth slot (1–4) when reported by Live VIA. */
+  btSlot?: number | null
+  /** Live battery percentage (1–100) when reported by Live VIA. */
+  batteryPct?: number | null
+  /** Whether USB charging is active. */
+  charging?: boolean
 }
 
 export type SyncPhase = 'handshake' | 'config' | 'macros' | 'write' | 'commit'

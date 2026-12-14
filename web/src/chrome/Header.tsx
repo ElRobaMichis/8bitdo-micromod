@@ -69,7 +69,11 @@ function Connection() {
   }, [open])
   if (!info || !transport) return null
   const lost = status === 'lost'
-  const label = lost ? t('Disconnected', 'Desconectado') : transport.kind === 'demo' ? t('Demo', 'Demo') : t('Connected', 'Conectado')
+  const baseLabel = lost ? t('Disconnected', 'Desconectado') : transport.kind === 'demo' ? t('Demo', 'Demo') : t('Connected', 'Conectado')
+  const metaParts: string[] = []
+  if (!lost && info.btSlot) metaParts.push(`BT ${info.btSlot}`)
+  if (!lost && info.batteryPct != null) metaParts.push(`${info.batteryPct}%${info.charging ? ' ⚡' : ''}`)
+  const label = metaParts.length ? `${baseLabel} · ${metaParts.join(' · ')}` : baseLabel
   return (
     <div className={s.connWrap} ref={ref}>
       <button className={s.conn} data-lost={lost || undefined} onClick={() => setOpen((o) => !o)} aria-expanded={open}>
@@ -91,6 +95,7 @@ function Connection() {
                     ? t('Original firmware over Bluetooth', 'Firmware original por Bluetooth')
                     : t('MicroMod firmware', 'Firmware MicroMod')}{' '}
                 · {info.firmwareLabel}
+                {metaParts.length ? ` · ${metaParts.join(' · ')}` : ''}
               </span>
             </div>
             {lost ? (

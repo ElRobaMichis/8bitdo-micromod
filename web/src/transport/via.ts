@@ -143,12 +143,19 @@ export class ViaTransport implements Transport {
   async info(): Promise<DeviceInfo> {
     const d = await this.request([CMD.INFO], (r) => r[0] === CMD.INFO)
     const micromod = d[1] === 0x4d && d[2] === 0x4d
+    const flags = d[10] ?? 0
+    const btSlot = (flags & 0x04) !== 0 && d[8] >= 1 && d[8] <= 4 ? d[8] : null
+    const batteryPct = (flags & 0x01) !== 0 && d[9] >= 1 && d[9] <= 100 ? d[9] : null
+    const charging = (flags & 0x02) !== 0
     return {
       kind: this.kind,
       productName: this.dev.productName || '8BitDo Micro',
       firmwareLabel: micromod ? `MicroMod ${d[3]}.${d[4]}` : 'Unknown firmware',
       micromod,
       macroSlots: d[7] || 8,
+      btSlot,
+      batteryPct,
+      charging,
     }
   }
 

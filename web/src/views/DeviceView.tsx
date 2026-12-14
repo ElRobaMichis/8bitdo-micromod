@@ -169,7 +169,10 @@ export function DeviceView() {
 
         <footer className={s.foot}>
           <span>
-            {info?.productName} · {info?.firmwareLabel} · {transport?.kind === 'demo' ? t('Demo', 'Demo') : transport?.kind === 'ble' ? 'Bluetooth' : t('Live', 'En vivo')}
+            {info?.productName} · {info?.firmwareLabel}
+            {info?.btSlot ? ` · BT ${info.btSlot}` : ''}
+            {info?.batteryPct != null ? ` · ${info.batteryPct}%${info.charging ? ' ⚡' : ''}` : ''} ·{' '}
+            {transport?.kind === 'demo' ? t('Demo', 'Demo') : transport?.kind === 'ble' ? 'Bluetooth' : t('Live', 'En vivo')}
           </span>
           <button className="btn" data-tone="ghost" data-size="sm" onClick={() => void disconnect()}>
             {t('Disconnect', 'Desconectar')}

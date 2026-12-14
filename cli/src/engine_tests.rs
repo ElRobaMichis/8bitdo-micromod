@@ -1406,3 +1406,51 @@ fn prop_multihost_bt_disconnected_switch_respects_layer_and_rejects_non_bt_keys(
         );
     }
 }
+
+#[test]
+fn prop_via_info_telemetry_encodes_slot_battery_and_charging_flags() {
+    let mut rec = [0u8; 180];
+    let mut macros = engine::MacroStore::new();
+    let mut req = [0u8; 32];
+    req[0] = engine::VIA_CMD_INFO;
+
+    for bt_slot in 0u8..=6u8 {
+        for battery_pct in [0u8, 1, 42, 100, 101, 255] {
+            for charging in [false, true] {
+                let telemetry = engine::ViaTelemetry {
+                    bt_slot,
+                    battery_pct,
+                    charging,
+                };
+                let (rep_opt, save_rec, save_mac) = engine::via_handle_packet_with_telemetry(
+                    &req,
+                    &mut rec,
+                    &mut macros,
+                    telemetry,
+                );
+                assert!(!save_rec && !save_mac);
+                let rep = rep_opt.expect("VIA_CMD_INFO must return a reply");
+                assert_eq!(rep[0], engine::VIA_CMD_INFO);
+                assert_eq!(rep[1], b'M');
+                assert_eq!(rep[2], b'M');
+
+                let flags = rep[10];
+                if (1..=4).contains(&bt_slot) {
+                    assert_eq!(rep[8], bt_slot, "bt_slot must be 1-based (1..=4)");
+                    assert_ne!(flags & engine::VIA_STATUS_SLOT_VALID, 0);
+                } else {
+                    assert_eq!(rep[8], 0);
+                    assert_eq!(flags & engine::VIA_STATUS_SLOT_VALID, 0);
+                }
+                if (1..=100).contains(&battery_pct) {
+                    assert_eq!(rep[9], battery_pct);
+                    assert_ne!(flags & engine::VIA_STATUS_BATTERY_VALID, 0);
+                } else {
+                    assert_eq!(rep[9], 0);
+                    assert_eq!(flags & engine::VIA_STATUS_BATTERY_VALID, 0);
+                }
+                assert_eq!((flags & engine::VIA_STATUS_CHARGING) != 0, charging);
+            }
+        }
+    }
+}

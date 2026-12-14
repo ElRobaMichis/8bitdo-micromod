@@ -46,7 +46,18 @@ function UI:_statusText()
     if dev then
         local via_info = self.plugin:getViaInfo()
         if via_info then
-            return T(_("Connected: %1 (MicroMod v%2.%3)"), dev.name, via_info.major, via_info.minor)
+            local parts = { T(_("Connected: %1"), dev.name) }
+            if via_info.bt_slot then
+                table.insert(parts, string.format("BT %d", via_info.bt_slot))
+            end
+            if via_info.battery_pct then
+                local suffix = via_info.charging and " ⚡" or ""
+                table.insert(parts, string.format("%d%%%s", via_info.battery_pct, suffix))
+            end
+            if #parts == 1 then
+                return T(_("Connected: %1 (MicroMod v%2.%3)"), dev.name, via_info.major, via_info.minor)
+            end
+            return table.concat(parts, " · ")
         end
         return T(_("Connected: %1"), dev.name)
     end

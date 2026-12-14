@@ -276,9 +276,11 @@ export async function reloadFromDevice() {
   if (!t) return
   set({ status: 'syncing', progress: { phase: 'config', done: 0, total: 1 } })
   try {
+    const info = await t.info()
     const rec = await t.readRecord((p) => set({ progress: p }))
     const macros = t.supportsMacros && t.readMacro ? await Promise.all(Array.from({ length: MACRO_COUNT }, (_, i) => t.readMacro!(i))) : get().macros
     set({
+      info,
       record: rec.slice(),
       deviceRam: t.live ? rec.slice() : null,
       deviceFlash: rec.slice(),

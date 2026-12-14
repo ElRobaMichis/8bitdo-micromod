@@ -1816,11 +1816,27 @@ pub const VIA_CMD_MACRO_READ: u8 = 0x06;
 pub const VIA_CMD_MACRO_WRITE: u8 = 0x07;
 pub const VIA_CMD_MACRO_COMMIT: u8 = 0x08;
 
+pub const VIA_STATUS_BATTERY_VALID: u8 = 0x01;
+pub const VIA_STATUS_CHARGING: u8 = 0x02;
+pub const VIA_STATUS_SLOT_VALID: u8 = 0x04;
+
+/// Live runtime telemetry reported in `VIA_CMD_INFO` bytes 8..=10.
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
+pub struct ViaTelemetry {
+    /// Active Multi-Host Bluetooth slot (`1..=4`), or `0` if unavailable.
+    pub bt_slot: u8,
+    /// Battery percentage (`1..=100`), or `0` if not yet sampled.
+    pub battery_pct: u8,
+    /// True when USB power / charging is active.
+    pub charging: bool,
+}
+
 /// Process a 32-byte Live VIA Raw HID request against `record_micro` (and optionally `macros`).
 /// Returns `(Some(reply_32b), should_save_record, should_save_macros)`.
 pub fn via_handle_packet(req: &[u8; 32], record: &mut [u8; 180]) -> (Option<[u8; 32]>, bool) {
     let mut dummy = MacroStore::new();
-    let (rep, save_rec, _) = via_handle_packet_full(req, record, &mut dummy);
+    let (rep, save_rec, _) =
+        via_handle_packet_with_telemetry(req, record, &mut dummy, ViaTelemetry::default());
     (rep, save_rec)
 }
 
@@ -1828,6 +1844,15 @@ pub fn via_handle_packet_full(
     req: &[u8; 32],
     record: &mut [u8; 180],
     macros: &mut MacroStore,
+) -> (Option<[u8; 32]>, bool, bool) {
+    via_handle_packet_with_telemetry(req, record, macros, ViaTelemetry::default())
+}
+
+pub fn via_handle_packet_with_telemetry(
+    req: &[u8; 32],
+    record: &mut [u8; 180],
+    macros: &mut MacroStore,
+    telemetry: ViaTelemetry,
 ) -> (Option<[u8; 32]>, bool, bool) {
     let cmd = req[0];
     let mut rep = [0u8; 32];
@@ -1843,6 +1868,19 @@ pub fn via_handle_packet_full(
             rep[5] = record[0x03]; // disable_sleep
             rep[6] = record[0x58]; // stealth_led
             rep[7] = NUM_MACROS as u8;
+            let mut flags = 0u8;
+            if (1..=4).contains(&telemetry.bt_slot) {
+                rep[8] = telemetry.bt_slot;
+                flags |= VIA_STATUS_SLOT_VALID;
+            }
+            if (1..=100).contains(&telemetry.battery_pct) {
+                rep[9] = telemetry.battery_pct;
+                flags |= VIA_STATUS_BATTERY_VALID;
+            }
+            if telemetry.charging {
+                flags |= VIA_STATUS_CHARGING;
+            }
+            rep[10] = flags;
             (Some(rep), false, false)
         }
         VIA_CMD_READ => {

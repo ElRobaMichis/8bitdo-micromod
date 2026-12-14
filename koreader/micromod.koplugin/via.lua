@@ -94,16 +94,26 @@ function Via.probe(hidraw_path)
     if not resp then
         return nil, err
     end
-    -- Response: [0x01, 'M'(0x4D), 'M'(0x4D), major, minor, disable_sleep, stealth_led, num_macros]
+    -- Response: [0x01, 'M'(0x4D), 'M'(0x4D), major, minor, disable_sleep, stealth_led, num_macros,
+    --            bt_slot (1..4), battery_pct (1..100), status_flags (bit0=batt, bit1=chg, bit2=slot)]
     if resp[2] ~= 0x4D or resp[3] ~= 0x4D then
         return nil, "Not a MicroMod firmware response"
     end
+    local flags = resp[11] or 0
+    local batt_valid = (flags % 2) == 1
+    local charging = (math.floor(flags / 2) % 2) == 1
+    local slot_valid = (math.floor(flags / 4) % 2) == 1
+    local bt_slot = (slot_valid and resp[9] and resp[9] >= 1 and resp[9] <= 4) and resp[9] or nil
+    local battery_pct = (batt_valid and resp[10] and resp[10] >= 1 and resp[10] <= 100) and resp[10] or nil
     return {
         major = resp[4] or 0,
         minor = resp[5] or 0,
         disable_sleep = (resp[6] or 0) ~= 0,
         stealth_led = (resp[7] or 0) ~= 0,
         num_macros = resp[8] or 0,
+        bt_slot = bt_slot,
+        battery_pct = battery_pct,
+        charging = charging,
     }
 end
 

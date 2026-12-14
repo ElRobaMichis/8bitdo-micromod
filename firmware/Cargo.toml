@@ -1,6 +1,6 @@
 [package]
 name = "micromod-fw"
-version = "1.2.0"
+version = "1.3.0"
 edition = "2021"
 description = "QMK-Lite custom firmware engine for 8BitDo Micro (Yichip YC3121-L, ARM Cortex-M0)"
 license = "MIT"

@@ -138,7 +138,9 @@ describe('simulated VIA firmware', () => {
     expect(readSlot(rec, 1, 3)).toEqual([0xc4, 0, 0, 0])
     const r = new Uint8Array(32)
     r.set([0x01])
-    expect([...viaHandle(r, rec, macros).reply!.slice(0, 5)]).toEqual([1, 0x4d, 0x4d, 1, 0])
+    const info = viaHandle(r, rec, macros).reply!
+    expect([...info.slice(0, 5)]).toEqual([1, 0x4d, 0x4d, 1, 3])
+    expect([...info.slice(8, 11)]).toEqual([1, 86, 0x05])
   })
 })
 

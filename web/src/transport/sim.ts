@@ -28,10 +28,13 @@ export function viaHandle(req: Uint8Array, record: Uint8Array, macros: Uint8Arra
       rep[1] = 0x4d
       rep[2] = 0x4d
       rep[3] = 1
-      rep[4] = 0
+      rep[4] = 3
       rep[5] = record[0x03]
       rep[6] = record[0x58]
       rep[7] = MACRO_COUNT
+      rep[8] = 1 // Demo active BT slot: BT 1
+      rep[9] = 86 // Demo battery percentage
+      rep[10] = 0x01 | 0x04 // BATTERY_VALID | SLOT_VALID
       return { reply: rep, saveRecord: false, saveMacros: false }
     case 0x02: {
       const off = req[1]

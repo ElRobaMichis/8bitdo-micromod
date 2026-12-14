@@ -4,6 +4,20 @@ All notable changes to MicroMod are listed here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-14
+
+### Firmware
+
+- Added **Live Battery & Active Bluetooth Slot Telemetry** to Live VIA (`VIA_CMD_INFO` bytes `8..=10`), reading the real `YC3121-L` battery percentage (`0x0002_0300`, `1–100%`), USB charging state (`0x0002_06B2`), and 1-based active Multi-Host Bluetooth slot (`BT 1`–`BT 4`) in a backward-compatible format.
+
+### KOReader plugin (jailbroken Kindles)
+
+- Displays the live active Bluetooth slot and battery percentage right inside the MicroMod Controller status line (`Connected: 8BitDo Micro gamepad · BT 2 · 43%`, plus `⚡` while charging).
+
+### Installer and configurator
+
+- Displays live Bluetooth slot and battery percentage in the header connection pill, connection dropdown, and Settings footer, and refreshes telemetry on reload.
+
 ## [1.2.0] - 2026-12-14
 
 ### Firmware
@@ -61,7 +75,8 @@ The first public release.
 - `micromod`, a command-line tool that configures the controller over Bluetooth LE, with presets for Anki, e-readers, drawing apps, OBS and more.
 - A Python tool to build and flash MicroMod on Windows, and a smart-home bridge for Home Assistant, Shelly and webhooks.
 
-[Unreleased]: https://github.com/ElRobaMichis/8bitdo-micromod/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/ElRobaMichis/8bitdo-micromod/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/ElRobaMichis/8bitdo-micromod/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/ElRobaMichis/8bitdo-micromod/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/ElRobaMichis/8bitdo-micromod/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/ElRobaMichis/8bitdo-micromod/releases/tag/v1.0.0

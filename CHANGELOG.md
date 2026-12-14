@@ -4,6 +4,23 @@ All notable changes to MicroMod are listed here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-14
+
+### Firmware
+
+- Added **Multi-Host Bluetooth (`BT 1`–`BT 4`, Easy-Switch style)**: store up to 4 independent K-Mode Bluetooth hosts (e.g. PC, Kindle, phone, tablet) in a dedicated 4 KB flash vault with distinct per-slot Bluetooth MAC addresses, blue LED slot confirmation blinks (`1`–`4`), disconnected switching, and full silicon baseband reset (`0x010263A8`) for instant host handoff.
+- Added property-based regression tests for Multi-Host MAC distinctness, randomized 4-slot vault roundtrips, disconnected layer switching, and hardware safety invariants.
+
+### KOReader plugin (jailbroken Kindles)
+
+- Fixed `Scan & pair controller...` UI feedback and e-ink rendering: immediately repaints `"Pairing with ..."` before blocking and forces a clean full EPD refresh on close so the Kindle Home screen never ghosts or clips.
+- Automatically clears stale bonds before re-pairing to avoid `ACE_STATUS_ALREADY_BONDED` (`-1507`), and cleanly exits `ace_bt_cli` sessions (`echo exit`) to prevent EOF stdout floods.
+- Fixed seamless Bluetooth reconnection (both Multi-Host `BT 1 ↔ BT 2` switching and waking from controller sleep) by closing stale entries in KOReader's `Input.opened_devices` cache and tracking Linux `sysfs_path` changes.
+
+### Installer and configurator
+
+- Added **Switch Bluetooth device (`BT 1`–`BT 4`)** actions in the Web Configurator and CLI (`BT1`–`BT4`).
+
 ## [1.1.0] - 2026-12-14
 
 ### Firmware
@@ -44,6 +61,7 @@ The first public release.
 - `micromod`, a command-line tool that configures the controller over Bluetooth LE, with presets for Anki, e-readers, drawing apps, OBS and more.
 - A Python tool to build and flash MicroMod on Windows, and a smart-home bridge for Home Assistant, Shelly and webhooks.
 
-[Unreleased]: https://github.com/ElRobaMichis/8bitdo-micromod/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/ElRobaMichis/8bitdo-micromod/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/ElRobaMichis/8bitdo-micromod/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/ElRobaMichis/8bitdo-micromod/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/ElRobaMichis/8bitdo-micromod/releases/tag/v1.0.0

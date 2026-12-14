@@ -1,0 +1,322 @@
+.view {
+  display: flex;
+}
+
+/* ---------------------------------------------------------------- list */
+
+.list {
+  display: flex;
+  flex-direction: column;
+  width: 320px;
+  flex: none;
+  padding: 28px 16px 20px 22px;
+  border-right: 1px solid var(--line-1);
+  overflow-y: auto;
+}
+.title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+.sub {
+  margin: 6px 0 18px;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--ink-3);
+}
+.items {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 10px;
+  border-radius: 8px;
+  text-align: left;
+  color: var(--ink-2);
+  transition: background 0.12s;
+}
+.item:hover {
+  background: var(--bg-3);
+}
+.item > * {
+  position: relative;
+}
+.itemBg {
+  position: absolute !important;
+  inset: 0;
+  border-radius: 8px;
+  background: var(--bg-1);
+  border: 1px solid var(--line-2);
+}
+.num {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border: 1px solid var(--line-2);
+  border-radius: 6px;
+  color: var(--ink-1);
+  font-weight: 700;
+  font-size: 12.5px;
+}
+.itemText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.itemText strong {
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--ink-1);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.itemText span {
+  font-size: 12.5px;
+  color: var(--ink-4);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.howto {
+  margin: auto 0 0;
+  padding-top: 18px;
+  font-size: 12.5px;
+  color: var(--ink-4);
+}
+.howto button {
+  color: var(--ink-1);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* ---------------------------------------------------------------- editor */
+
+.main {
+  flex: 1;
+  min-width: 0;
+  padding: 28px 40px 40px;
+}
+.editor {
+  max-width: 720px;
+  margin: 0 auto;
+}
+.name {
+  width: 100%;
+  padding: 4px 0;
+  border: 0;
+  border-bottom: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-1);
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  outline: none;
+  transition: border-color 0.15s;
+}
+.name:hover {
+  border-bottom-color: var(--line-2);
+}
+.name:focus {
+  border-bottom-color: var(--ink-1);
+}
+.name::placeholder {
+  color: var(--ink-4);
+}
+.lead {
+  margin: 6px 0 22px;
+  font-size: 14px;
+  color: var(--ink-3);
+}
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 36px 20px;
+  border: 1px dashed var(--line-3);
+  border-radius: 10px;
+  text-align: center;
+  color: var(--ink-4);
+}
+.empty strong {
+  margin-top: 6px;
+  font-size: 15px;
+  color: var(--ink-1);
+}
+.empty span {
+  font-size: 13.5px;
+}
+
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.step {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 10px 10px 6px;
+  border-radius: 10px;
+  background: var(--bg-1);
+  border: 1px solid var(--line-1);
+}
+.grip {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 38px;
+  color: var(--ink-5);
+  cursor: grab;
+}
+.grip:active {
+  cursor: grabbing;
+}
+.stepKind {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  width: 104px;
+  height: 38px;
+  flex: none;
+  font-size: 13.5px;
+  font-weight: 650;
+  color: var(--ink-2);
+}
+.stepKind svg {
+  color: var(--ink-4);
+}
+.stepBody {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.stepBody :global(.input) {
+  width: 100%;
+}
+.bad {
+  font-size: 12.5px;
+  color: var(--danger);
+}
+.shortcut {
+  height: 38px;
+  padding: 0 14px;
+  border-radius: 8px;
+  border: 1px solid var(--line-2);
+  background: var(--bg-1);
+  color: var(--ink-1);
+  font-weight: 650;
+  text-align: left;
+  transition:
+    border-color 0.15s,
+    background 0.15s;
+}
+.shortcut:hover {
+  border-color: var(--line-3);
+}
+.shortcut[data-on] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.delay {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--ink-3);
+}
+.delay :global(.input) {
+  width: 120px;
+}
+.remove {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 38px;
+  flex: none;
+  border-radius: 8px;
+  color: var(--ink-4);
+}
+.remove:hover {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.add {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+}
+.add > span {
+  margin-right: 4px;
+  font-size: 13px;
+  color: var(--ink-4);
+}
+
+.meter {
+  margin-top: 30px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line-1);
+}
+.meterText {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12.5px;
+  color: var(--ink-4);
+}
+.meterBar {
+  height: 4px;
+  margin-top: 8px;
+  border-radius: 999px;
+  background: var(--bg-3);
+  overflow: hidden;
+}
+.meterBar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--ink-1);
+}
+.meter[data-over] .meterText span:first-child {
+  color: var(--danger);
+}
+.meter[data-over] .meterBar span {
+  background: var(--danger);
+}
+
+.unsupported {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-align: center;
+  color: var(--ink-4);
+}
+.unsupported h2 {
+  margin: 8px 0 0;
+  font-size: 20px;
+  color: var(--ink-1);
+}
+.unsupported p {
+  margin: 0;
+  max-width: 420px;
+  color: var(--ink-3);
+}

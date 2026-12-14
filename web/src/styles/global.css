@@ -1,0 +1,332 @@
+/*
+ * MicroMod Configurator — design tokens
+ * Flat and quiet: paper-white surfaces, black type, thin lines. The controller brings the
+ * colour; the only other colour is orange, for things that are not saved yet.
+ * Dark mode swaps the same roles: near-black surfaces, light type, and the strong
+ * (selected) fill turns light with dark text on it.
+ */
+
+@import '@fontsource-variable/archivo/wdth.css';
+@import '@fontsource/ibm-plex-mono/400.css';
+@import '@fontsource/ibm-plex-mono/500.css';
+
+:root {
+  --bg-0: #f2f2ef; /* page */
+  --bg-1: #ffffff; /* panels */
+  --bg-2: #f7f7f4; /* quiet fill */
+  --bg-3: #ecece8; /* hover, tracks */
+  --bg-4: #d8d8d2; /* switch off */
+  --line-1: #e3e3de;
+  --line-2: #d2d2cc;
+  --line-3: #aeaea7;
+
+  --ink-1: #151515;
+  --ink-2: #3a3a37;
+  --ink-3: #686863;
+  --ink-4: #8e8e88;
+  --ink-5: #b4b4ad;
+  --on-ink: #ffffff; /* text on a strong (--ink-1) fill */
+  --ink-hover: #000000; /* a strong fill under the pointer */
+  --knob: #ffffff;
+
+  --accent: #ff5a1f;
+  --accent-soft: #fff1ea;
+  --ok: #1c9a52;
+  --danger: #cf3328;
+  --danger-soft: #fdeeec;
+  --danger-line: #efc4bf;
+
+  --scrim: rgb(20 20 18 / 0.32);
+  --selection: #ffd9c7;
+  --scrollbar: #cfcfc9;
+
+  --font-display: 'Archivo Variable', system-ui, sans-serif;
+  --font-text: 'Archivo Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, 'Cascadia Mono', monospace;
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+
+  --header-h: 60px;
+
+  color-scheme: light;
+  font-family: var(--font-text);
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--ink-1);
+  background: var(--bg-0);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+:root[data-theme='dark'] {
+  --bg-0: #121211;
+  --bg-1: #1a1a18;
+  --bg-2: #201f1d;
+  --bg-3: #2a2a27;
+  --bg-4: #3d3d39;
+  --line-1: #262624;
+  --line-2: #33332f;
+  --line-3: #4f4f4a;
+
+  --ink-1: #efefeb;
+  --ink-2: #cdcdc7;
+  --ink-3: #a0a099;
+  --ink-4: #7c7c75;
+  --ink-5: #595953;
+  --on-ink: #121211;
+  --ink-hover: #ffffff;
+  --knob: #d4d4cf;
+
+  --accent: #ff6a33;
+  --accent-soft: #3b2117;
+  --ok: #3cc477;
+  --danger: #ff6b5e;
+  --danger-soft: #3a1c19;
+  --danger-line: #6e2f29;
+
+  --scrim: rgb(0 0 0 / 0.6);
+  --selection: #63301b;
+  --scrollbar: #3d3d39;
+
+  color-scheme: dark;
+}
+
+/* While the theme changes, everything swaps at once (no element fades on its own). */
+:root[data-theme-switch] *,
+:root[data-theme-switch] *::before,
+:root[data-theme-switch] *::after {
+  transition: none !important;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  overflow: hidden;
+  background: var(--bg-0);
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+button:disabled {
+  cursor: not-allowed;
+}
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+::selection {
+  background: var(--selection);
+  color: var(--ink-1);
+}
+
+:focus-visible {
+  outline: 2px solid var(--ink-1);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--scrollbar);
+  border: 3px solid transparent;
+  background-clip: padding-box;
+  border-radius: 10px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-4);
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-feature-settings: 'zero' 1;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * Shared controls
+ * ------------------------------------------------------------------------- */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: var(--bg-1);
+  color: var(--ink-1);
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    border-color 0.15s,
+    color 0.15s;
+}
+.btn:hover:not(:disabled) {
+  border-color: var(--line-3);
+  background: var(--bg-2);
+}
+.btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.btn[data-size='sm'] {
+  height: 30px;
+  padding: 0 10px;
+  gap: 6px;
+  font-size: 12.5px;
+}
+.btn[data-size='lg'] {
+  height: 48px;
+  padding: 0 22px;
+  font-size: 15px;
+  border-radius: 10px;
+}
+/* the one strong button on a screen (name kept from the first design) */
+.btn[data-tone='brass'] {
+  border-color: var(--ink-1);
+  background: var(--ink-1);
+  color: var(--on-ink);
+}
+.btn[data-tone='brass']:hover:not(:disabled) {
+  border-color: var(--ink-hover);
+  background: var(--ink-hover);
+}
+.btn[data-tone='danger'] {
+  border-color: var(--danger-line);
+  background: var(--bg-1);
+  color: var(--danger);
+}
+.btn[data-tone='danger']:hover:not(:disabled) {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+}
+.btn[data-tone='ghost'] {
+  border-color: transparent;
+  background: transparent;
+  color: var(--ink-2);
+}
+.btn[data-tone='ghost']:hover:not(:disabled) {
+  border-color: transparent;
+  background: var(--bg-3);
+  color: var(--ink-1);
+}
+
+.switch {
+  position: relative;
+  flex-shrink: 0;
+  width: 42px;
+  height: 24px;
+  border-radius: 999px;
+  border: 0;
+  background: var(--bg-4);
+  cursor: pointer;
+  transition: background 0.2s;
+}
+.switch::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--knob);
+  transition:
+    transform 0.25s var(--ease-out),
+    background 0.2s;
+}
+.switch[aria-checked='true'] {
+  background: var(--ink-1);
+}
+.switch[aria-checked='true']::after {
+  transform: translateX(18px);
+  background: var(--on-ink);
+}
+
+.input {
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid var(--line-2);
+  background: var(--bg-1);
+  color: var(--ink-1);
+  font: inherit;
+  outline: none;
+  transition: border-color 0.15s;
+}
+.input:hover {
+  border-color: var(--line-3);
+}
+.input:focus {
+  border-color: var(--ink-1);
+}
+.input::placeholder {
+  color: var(--ink-4);
+}
+
+.scroll {
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.view {
+  height: calc(100vh - var(--header-h));
+  height: calc(100dvh - var(--header-h));
+  overflow: hidden;
+}

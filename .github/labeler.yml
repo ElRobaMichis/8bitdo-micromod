@@ -1,0 +1,22 @@
+# Used by .github/workflows/pr-labels.yml
+'area: firmware':
+  - changed-files:
+      - any-glob-to-any-file: firmware/**
+'area: web':
+  - changed-files:
+      - any-glob-to-any-file: web/**
+'area: cli':
+  - changed-files:
+      - any-glob-to-any-file: cli/**
+'area: tools':
+  - changed-files:
+      - any-glob-to-any-file: tools/**
+'area: smart home':
+  - changed-files:
+      - any-glob-to-any-file: smarthome/**
+documentation:
+  - changed-files:
+      - any-glob-to-any-file: ['docs/**', '*.md']
+'needs hardware test':
+  - changed-files:
+      - any-glob-to-any-file: ['firmware/**', 'tools/micromod.py', 'web/src/flasher/**']

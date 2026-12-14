@@ -1,0 +1,62 @@
+name: Bug report
+description: Something doesn't work as it should
+labels: [bug, needs triage]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting this. The [FAQ](https://github.com/ElRobaMichis/8bitdo-micromod/wiki/FAQ) covers the most common installation problems, so it's worth a quick look first.
+  - type: dropdown
+    id: part
+    attributes:
+      label: Where does it happen?
+      options:
+        - Web installer (installing or updating the firmware)
+        - Web configurator (buttons, macros, profiles)
+        - On the controller (buttons, mouse, macros, Bluetooth)
+        - Command-line tool (cli/)
+        - Python tools (tools/)
+        - Smart home bridge (smarthome/)
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1.
+        2.
+        3.
+  - type: input
+    id: version
+    attributes:
+      label: MicroMod version
+      placeholder: 1.0.0
+    validations:
+      required: true
+  - type: dropdown
+    id: connection
+    attributes:
+      label: How is the controller connected?
+      options:
+        - Bluetooth, keyboard mode (K)
+        - USB cable
+        - Update mode (L + R while plugging in)
+        - Not relevant
+  - type: input
+    id: system
+    attributes:
+      label: Computer and browser
+      placeholder: Windows 11, Chrome 131
+  - type: textarea
+    id: details
+    attributes:
+      label: Screenshots or technical details
+      description: When the installer fails it shows technical details under the message. Paste them here.

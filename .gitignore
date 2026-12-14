@@ -1,0 +1,25 @@
+# Build output
+/target/
+/firmware/target/
+/build/
+/web/dist/
+/web/public/firmware/
+node_modules/
+.vite/
+*.local
+__pycache__/
+*.pyc
+
+# Firmware images. Never commit 8BitDo's firmware or anything built from it:
+# releases ship only MicroMod's own engine (see docs/Releases.md).
+*.dat
+*.bin
+
+# Local configuration
+/smarthome/config.json
+.claude/
+.vscode/
+.idea/
+*.log
+.DS_Store
+Thumbs.db

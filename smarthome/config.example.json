@@ -1,0 +1,56 @@
+{
+  "home_assistant": {
+    "url": "http://homeassistant.local:8123",
+    "token": "PASTE_YOUR_LONG_LIVED_ACCESS_TOKEN_HERE"
+  },
+  "actions": {
+    "F13": {
+      "label": "Bedroom Lights Toggle (A / Leader Up->Up)",
+      "type": "home_assistant",
+      "service": "light.toggle",
+      "data": { "entity_id": "light.bedroom" }
+    },
+    "F14": {
+      "label": "Desk Lamp Toggle (B)",
+      "type": "home_assistant",
+      "service": "light.toggle",
+      "data": { "entity_id": "light.desk_lamp" }
+    },
+    "F15": {
+      "label": "Night Scene (X)",
+      "type": "home_assistant",
+      "service": "scene.turn_on",
+      "data": { "entity_id": "scene.night_reading" }
+    },
+    "F16": {
+      "label": "Garage Door Toggle (Y / Leader Down->Down)",
+      "type": "home_assistant",
+      "service": "cover.toggle",
+      "data": { "entity_id": "cover.garage_door" }
+    },
+    "F17": {
+      "label": "Shelly Relay / Bulb Direct Local HTTP (Up)",
+      "type": "shelly",
+      "url": "http://192.168.1.50/relay/0?turn=toggle"
+    },
+    "F18": {
+      "label": "IFTTT / n8n / Make Webhook (Down)",
+      "type": "webhook",
+      "method": "POST",
+      "url": "https://maker.ifttt.com/trigger/micro_button/with/key/YOUR_KEY",
+      "body": { "value1": "8bitdo-micro" }
+    },
+    "F19": {
+      "label": "All Lights Off (Left / Leader Left->Left)",
+      "type": "home_assistant",
+      "service": "light.turn_off",
+      "data": { "entity_id": "all" }
+    },
+    "F20": {
+      "label": "Movie Scene (Right / Leader Right->Right)",
+      "type": "home_assistant",
+      "service": "scene.turn_on",
+      "data": { "entity_id": "scene.movie_time" }
+    }
+  }
+}

@@ -1,0 +1,145 @@
+.scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: grid;
+  place-items: center;
+  background: var(--scrim);
+}
+
+/* ------------------------------------------------------------------ sync */
+.sync {
+  width: min(400px, calc(100vw - 40px));
+  padding: 24px 24px 22px;
+  border-radius: 12px;
+  border: 1px solid var(--line-2);
+  background: var(--bg-1);
+  text-align: center;
+}
+.sync h2 {
+  margin: 0 0 18px;
+  font-size: 16px;
+  font-weight: 650;
+}
+.bar {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--bg-3);
+  overflow: hidden;
+}
+.bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--ink-1);
+}
+
+.picker {
+  position: fixed;
+  left: 50%;
+  bottom: 28px;
+  z-index: 150;
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  border-radius: 999px;
+  background: var(--ink-1);
+  color: var(--on-ink);
+  font-size: 13px;
+}
+.spinner {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--on-ink) 30%, transparent);
+  border-top-color: var(--on-ink);
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ---------------------------------------------------------------- toasts */
+.toasts {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 300;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  pointer-events: none;
+}
+.toast {
+  display: flex;
+  gap: 11px;
+  width: 340px;
+  padding: 12px 14px 12px 12px;
+  border-radius: 10px;
+  background: var(--ink-1);
+  color: var(--on-ink);
+  pointer-events: auto;
+  cursor: pointer;
+}
+.toast b {
+  display: block;
+  font-size: 13px;
+  font-weight: 650;
+}
+.toast p {
+  margin: 2px 0 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: color-mix(in srgb, var(--on-ink) 68%, transparent);
+}
+.toastIcon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--on-ink) 12%, transparent);
+  color: var(--on-ink);
+}
+.toast[data-kind='success'] .toastIcon {
+  background: var(--ok);
+  color: #fff;
+}
+.toast[data-kind='error'] .toastIcon {
+  background: var(--danger);
+  color: #fff;
+}
+
+/* ---------------------------------------------------------------- dialog */
+.dialog {
+  width: min(420px, calc(100vw - 40px));
+  padding: 22px 24px 18px;
+  border-radius: 12px;
+  border: 1px solid var(--line-2);
+  background: var(--bg-1);
+}
+.dialog h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.dialog p {
+  margin: 10px 0 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--ink-2);
+  white-space: pre-line;
+}
+.dialogActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 20px;
+}

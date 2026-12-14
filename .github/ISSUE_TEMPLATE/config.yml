@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions and help
+    url: https://github.com/ElRobaMichis/8bitdo-micromod/discussions
+    about: Ask how to do something, or share your setup.
+  - name: Documentation
+    url: https://github.com/ElRobaMichis/8bitdo-micromod/wiki
+    about: Installing, configuring, keycodes, protocol and FAQ.

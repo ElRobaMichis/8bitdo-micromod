@@ -1,0 +1,81 @@
+# Push a tag like v1.0.0 to publish a release. The tag must match firmware/Cargo.toml
+# and CHANGELOG.md needs a "## [1.0.0]" section, which becomes the release notes.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: Build and publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: thumbv6m-none-eabi
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Check the tag matches the firmware version
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' firmware/Cargo.toml | head -n 1)
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match firmware/Cargo.toml ($version)"
+            exit 1
+          fi
+
+      # Downloads the official 1.05 from 8BitDo to compute hashes and patches. Only
+      # MicroMod's own engine and the manifest are published.
+      - name: Build the engine and the manifest
+        run: python tools/micromod.py package
+
+      - name: Check the web installer builds the same image
+        working-directory: web
+        run: |
+          npm ci
+          npm test
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          site="https://$(echo "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]').github.io/${GITHUB_REPOSITORY#*/}/#install"
+          awk -v head="## [$version]" 'index($0, head) == 1 { on = 1; next } /^## / && on { exit } on' CHANGELOG.md > build/notes.md
+          if [ ! -s build/notes.md ]; then
+            echo "::error::CHANGELOG.md has no section for $version"
+            exit 1
+          fi
+          {
+            echo
+            echo "---"
+            echo "**Install it** from the web installer: $site (Chrome or Edge on a computer)."
+            echo
+            echo "The files below are MicroMod's own engine and the manifest the installer uses to apply it to the official firmware already on your controller. They contain nothing from 8BitDo."
+          } >> build/notes.md
+          cd build/release
+          sha256sum * > SHA256SUMS
+          flags=()
+          if [[ "$version" == *-* ]]; then flags+=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" ./* --title "MicroMod $version" --notes-file ../notes.md "${flags[@]}"
+
+      # Pages only deploys from the default branch, so the website is rebuilt there
+      # rather than from this tag.
+      - name: Update the website
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref "${{ github.event.repository.default_branch }}"

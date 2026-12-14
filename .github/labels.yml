@@ -1,0 +1,52 @@
+# Synced to the repository by .github/workflows/labels.yml. Labels not listed here are removed.
+- name: bug
+  color: d73a4a
+  description: Something isn't working
+- name: enhancement
+  color: a2eeef
+  description: A new feature or an improvement
+- name: documentation
+  color: 0075ca
+  description: Docs and wiki
+- name: question
+  color: d876e3
+  description: Needs an answer rather than a change
+- name: good first issue
+  color: 7057ff
+  description: A good place to start contributing
+- name: help wanted
+  color: 008672
+  description: Extra hands welcome
+- name: needs triage
+  color: fbca04
+  description: Not looked at yet
+- name: needs info
+  color: fef2c0
+  description: Waiting for more details from the reporter
+- name: needs hardware test
+  color: f9d0c4
+  description: Must be tried on a real 8BitDo Micro before merging
+- name: duplicate
+  color: cfd3d7
+  description: Already reported
+- name: wontfix
+  color: ffffff
+  description: Not planned
+- name: dependencies
+  color: 0366d6
+  description: Dependency updates
+- name: 'area: firmware'
+  color: 1d76db
+  description: The engine that runs on the controller (firmware/)
+- name: 'area: web'
+  color: 1d76db
+  description: The configurator and the installer (web/)
+- name: 'area: cli'
+  color: 1d76db
+  description: The Bluetooth command-line tool (cli/)
+- name: 'area: tools'
+  color: 1d76db
+  description: The Python builder and flasher (tools/)
+- name: 'area: smart home'
+  color: 1d76db
+  description: The smart home bridge (smarthome/)

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#f2f2ef" />
+    <script>
+      // Pick light or dark before anything paints, so the page never flashes the wrong one.
+      try {
+        var theme = (JSON.parse(localStorage.getItem('micromod.ui.v1') || '{}').state || {}).theme
+        if (theme !== 'light' && theme !== 'dark') theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+        document.documentElement.dataset.theme = theme
+        if (theme === 'dark') document.querySelector('meta[name="theme-color"]').content = '#121211'
+      } catch (e) {}
+    </script>
+    <meta
+      name="description"
+      content="MicroMod Configurator — remap every button of the 8BitDo Micro, build macros, ride layers and drive the kinetic mouse, live over Bluetooth."
+    />
+    <title>MicroMod · Configurator</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

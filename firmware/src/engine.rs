@@ -160,6 +160,8 @@ pub const CONSUMER_TABLE: &[(u8, u16)] = &[
     (0xC2, 0x00CD), // Play / Pause
     (0xB5, 0x00B5), // Next Track
     (0xB6, 0x00B6), // Previous Track
+    (0xB2, 0x00B3), // Fast Forward (skip +15s/30s in podcasts on iOS/iPadOS/Android)
+    (0xB4, 0x00B4), // Rewind (skip -15s in podcasts on iOS/iPadOS/Android)
     (0xB7, 0x00B7), // Stop
     (0xB8, 0x006F), // Brightness Up
     (0xB9, 0x0070), // Brightness Down

@@ -44,6 +44,17 @@ export const PRESETS: readonly Preset[] = [
     },
   },
   {
+    id: 'kindle-koreader',
+    name: 'Kindle (KOReader)',
+    tag: 'reading',
+    blurb: { en: 'Pairs with micromod.koplugin on jailbroken Kindles: page turns, brightness, warmth, profiles and Stealth LED.', es: 'Para micromod.koplugin en Kindles con jailbreak: pasar página, brillo, calidez, perfiles y LED sigiloso.' },
+    disableSleep: false, custom: false, micromod: false,
+    buttons: {
+      A: ['G'], B: ['J'], X: ['H'], Y: ['I'], Up: ['C'], Down: ['D'], Left: ['E'], Right: ['F'],
+      L: ['K'], R: ['M'], L2: ['L'], R2: ['R'], Minus: ['N'], Plus: ['O'], Heart: ['S'],
+    },
+  },
+  {
     id: 'kobo',
     name: 'Kobo page turner',
     tag: 'reading',
@@ -132,6 +143,19 @@ export const PRESETS: readonly Preset[] = [
     },
     layer1: {
       Up: ['Vol+'], Down: ['Vol-'], Left: ['Prev'], Right: ['Next'], A: ['Play/Pause'], B: ['Mute'], X: ['Calc'], Y: ['Explorer'], L: ['Browser'], R: ['MediaApp'],
+    },
+  },
+  {
+    id: 'podcasts',
+    name: 'Podcasts & Audiobooks',
+    tag: 'media',
+    blurb: { en: 'Skip forward/back 15s (Fast Forward / Rewind) on iPad, iPhone, Android and PC, plus volume and play/pause.', es: 'Saltar ±15s (Avance rápido / Retroceder) en iPad, iPhone, Android y PC, además de volumen y reproducción.' },
+    disableSleep: false, custom: true, micromod: true,
+    buttons: {
+      Up: ['Vol+'], Down: ['Vol-'], Left: ['Rewind'], Right: ['FastForward'],
+      A: ['PlayPause'], B: ['Mute'], X: ['Prev'], Y: ['Next'],
+      L: ['Rewind'], R: ['FastForward'], L2: ['Vol-'], R2: ['Vol+'],
+      Minus: ['Prev'], Plus: ['Next'], Star: ['PlayPause'],
     },
   },
   {

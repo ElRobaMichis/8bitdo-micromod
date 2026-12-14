@@ -166,7 +166,9 @@ defs.push(
   MEDIA(0xce, 'Mute', 'Mute', 'Mute', 'Silenciar', 'volume', 'mute', ['silence', 'silencio']),
   MEDIA(0xe9, 'Vol+', 'Vol +', 'Volume up', 'Subir volumen', 'volume', 'vol-up', ['volume', 'louder', 'volumen']),
   MEDIA(0xb6, 'Prev', 'Prev', 'Previous track', 'Pista anterior', 'playback', 'prev', ['previous', 'anterior']),
+  MEDIA(0xb4, 'Rewind', 'Rewind', 'Rewind / skip back (podcasts)', 'Retroceder / saltar atrás (podcasts)', 'playback', 'prev', ['rewind', 'podcast', 'back', 'retroceder']),
   MEDIA(0xc2, 'PlayPause', 'Play/Pause', 'Play / pause', 'Reproducir / pausa', 'playback', 'play-pause', ['play', 'pause', 'reproducir']),
+  MEDIA(0xb2, 'FastForward', 'Fast Fwd', 'Fast forward / skip ahead (podcasts)', 'Avance rápido / saltar adelante (podcasts)', 'playback', 'next', ['fast forward', 'podcast', 'skip', 'adelantar']),
   MEDIA(0xb5, 'Next', 'Next', 'Next track', 'Siguiente pista', 'playback', 'next', ['siguiente', 'skip']),
   MEDIA(0xb7, 'Stop', 'Stop', 'Stop playback', 'Detener reproducción', 'playback', 'stop', ['detener']),
   MEDIA(0xb9, 'Bright-', 'Bright −', 'Brightness down', 'Bajar brillo', 'display', 'bright-down', ['brightness', 'brillo', 'screen']),
@@ -370,7 +372,7 @@ export function isStockKey(code: number): boolean {
   return (code >= 0x04 && code <= 0x73) || isModifier(code)
 }
 
-export const CONSUMER_CODES = new Set([0xe9, 0xea, 0xce, 0xc2, 0xb5, 0xb6, 0xb7, 0xb8, 0xb9, 0xba, 0xbb, 0xbc, 0xbd, 0xbe, 0xbf, 0xc0, 0xd4, 0xb1])
+export const CONSUMER_CODES = new Set([0xe9, 0xea, 0xce, 0xc2, 0xb2, 0xb4, 0xb5, 0xb6, 0xb7, 0xb8, 0xb9, 0xba, 0xbb, 0xbc, 0xbd, 0xbe, 0xbf, 0xc0, 0xd4, 0xb1])
 
 /** USB HID modifier bitmask helpers (bit0 = LCtrl … bit7 = RGui). */
 export const MOD_BITS: readonly { bit: number; code: number }[] = Array.from({ length: 8 }, (_, i) => ({ bit: 1 << i, code: 0xe0 + i }))
@@ -427,7 +429,7 @@ const ALIASES: Record<string, number> = {
   right: 0x4f, left: 0x50, down: 0x51, up: 0x52,
   numlock: 0x53, 'num/': 0x54, kpdiv: 0x54, 'num*': 0x55, kpmul: 0x55, 'num-': 0x56, kpsub: 0x56,
   'num+': 0x57, kpadd: 0x57, numenter: 0x58, kpenter: 0x58, 'num0': 0x62, 'num.': 0x63,
-  mail: 0xb1, sleep: 0xb3, next: 0xb5, nexttrack: 0xb5, prev: 0xb6, prevtrack: 0xb6, stop: 0xb7,
+  mail: 0xb1, fastforward: 0xb2, ff: 0xb2, sleep: 0xb3, rewind: 0xb4, rw: 0xb4, next: 0xb5, nexttrack: 0xb5, prev: 0xb6, prevtrack: 0xb6, stop: 0xb7,
   brightup: 0xb8, 'bright+': 0xb8, brightnessup: 0xb8, brightdown: 0xb9, 'bright-': 0xb9, brightnessdown: 0xb9,
   search: 0xba, browserback: 0xbb, back: 0xbb, browserforward: 0xbc, forward: 0xbc,
   calc: 0xbd, calculator: 0xbd, explorer: 0xbe, files: 0xbe, browser: 0xbf, mediaapp: 0xc0, mediaplayer: 0xc0,

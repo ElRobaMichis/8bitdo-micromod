@@ -1168,3 +1168,30 @@ fn firmware_version_matches_the_workspace() {
         .collect();
     assert_eq!(major_minor, [engine::VERSION_MAJOR, engine::VERSION_MINOR]);
 }
+
+#[test]
+fn prop_podcast_fast_forward_and_rewind_consumer_reports() {
+    let (masks, slots, defaults) = micro_hw_tables();
+    let a = mask_for_slot(&slots, 0);
+    let b = mask_for_slot(&slots, 1);
+
+    let rec = make_record(
+        &[
+            (0, [0xB2, 0, 0, 0]), // Fast Forward -> 0x00B3
+            (1, [0xB4, 0, 0, 0]), // Rewind       -> 0x00B4
+        ],
+        &[],
+        false,
+    );
+
+    let mut st = QmkState::new();
+    let ff = step(&mut st, 1000, a, 2, &rec, &masks, &slots, &defaults);
+    assert_eq!(ff.report_len, 4);
+    assert_eq!(&ff.report[..4], &[0xA1, 0x03, 0xB3, 0x00]);
+
+    step(&mut st, 1050, 0, 2, &rec, &masks, &slots, &defaults);
+
+    let rw = step(&mut st, 1100, b, 2, &rec, &masks, &slots, &defaults);
+    assert_eq!(rw.report_len, 4);
+    assert_eq!(&rw.report[..4], &[0xA1, 0x03, 0xB4, 0x00]);
+}

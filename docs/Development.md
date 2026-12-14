@@ -75,4 +75,3 @@ The configurator is for people who have never heard of QMK.
 | `pages.yml` | Changes to the app on `main`, and releases | Builds the website with every release's files |
 | `wiki.yml` | Changes to `docs/` on `main` | Publishes `docs/` to this wiki |
 | `labels.yml` | Changes to `.github/labels.yml` | Syncs the issue labels |
-| `pr-labels.yml` | Pull requests | Labels them by the folders they touch |

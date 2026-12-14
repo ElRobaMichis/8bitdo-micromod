@@ -4,6 +4,22 @@ All notable changes to MicroMod are listed here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-14
+
+### Firmware
+
+- Added `Fast Forward` (`0x00B3`) and `Rewind` (`0x00B4`) Bluetooth HID Consumer Control keys for skipping ±15s in podcasts and audiobooks on iPad, iPhone, Android, and desktop.
+
+### KOReader plugin (jailbroken Kindles)
+
+- Added [`micromod.koplugin`](koreader/micromod.koplugin): a native KOReader plugin turning the 8BitDo Micro into a wireless Bluetooth page turner and remote on jailbroken Kindles (including Paperwhite 11th Gen and older models excluded from the official Kindle Click).
+- 1-tap automatic Bluetooth scan & pair via raw HCI Extended Inquiry Results (no MAC typing).
+- Works in Airplane Mode (Wi-Fi untouched), with auto-reconnect on wake, battery saver on sleep, anti-double-skip debounce, Horizontal and Vertical one-handed grip presets, action-first remapping, brightness, warmth, font size, profiles, any installed plugin action, and live Stealth LED control over `/dev/hidrawX`.
+
+### Installer and configurator
+
+- Added `Fast Forward` and `Rewind` media actions plus **Podcasts & Audiobooks** and **Kindle (KOReader)** 1-click presets.
+
 ## [1.0.0] - 2026-12-13
 
 The first public release.
@@ -28,5 +44,6 @@ The first public release.
 - `micromod`, a command-line tool that configures the controller over Bluetooth LE, with presets for Anki, e-readers, drawing apps, OBS and more.
 - A Python tool to build and flash MicroMod on Windows, and a smart-home bridge for Home Assistant, Shelly and webhooks.
 
-[Unreleased]: https://github.com/ElRobaMichis/8bitdo-micromod/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/ElRobaMichis/8bitdo-micromod/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/ElRobaMichis/8bitdo-micromod/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/ElRobaMichis/8bitdo-micromod/releases/tag/v1.0.0

@@ -43,6 +43,11 @@ jobs:
       - name: Build the engine and the manifest
         run: python tools/micromod.py package
 
+      - name: Package the KOReader plugin
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          (cd koreader && zip -r "../build/release/koreader-micromod-plugin-${version}.zip" micromod.koplugin)
+
       - name: Check the web installer builds the same image
         working-directory: web
         run: |

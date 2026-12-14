@@ -320,13 +320,14 @@ select {
   color: var(--ink-4);
 }
 
-.scroll {
-  overflow: auto;
-  overscroll-behavior: contain;
-}
-
 .view {
   height: calc(100vh - var(--header-h));
   height: calc(100dvh - var(--header-h));
   overflow: hidden;
+}
+
+/* After .view on purpose: on "view scroll" the later rule wins and the view scrolls. */
+.scroll {
+  overflow: auto;
+  overscroll-behavior: contain;
 }

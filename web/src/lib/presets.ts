@@ -55,6 +55,22 @@ export const PRESETS: readonly Preset[] = [
     },
   },
   {
+    id: 'koreader-touchfree',
+    name: 'KOReader Touch-Free',
+    tag: 'reading',
+    blurb: { en: 'Full touch-free menu & reading control for KOReader externalkeyboard (#16374), plus BT 1–4 on Layer 1.', es: 'Control total de menús y lectura sin pantalla táctil para KOReader externalkeyboard (#16374), con BT 1–4 en Capa 1.' },
+    disableSleep: false, custom: true, micromod: true,
+    buttons: {
+      Up: ['Up'], Down: ['Down'], Left: ['Left'], Right: ['Right'],
+      A: ['Enter'], B: ['Esc'], X: ['F1'], Y: ['LShift'],
+      L: ['PageUp'], R: ['PageDown'], L2: ['F6'], R2: ['F7'],
+      Minus: ['LCtrl'], Plus: ['Enter'], Heart: ['Home'], Star: ['MO(1)'],
+    },
+    layer1: {
+      A: ['BT1'], B: ['BT2'], X: ['BT3'], Y: ['BT4'],
+    },
+  },
+  {
     id: 'kobo',
     name: 'Kobo page turner',
     tag: 'reading',

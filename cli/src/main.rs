@@ -1,3 +1,5 @@
+#[cfg(test)]
+mod arm_emu_tests;
 mod ble;
 #[cfg(test)]
 mod engine_tests;

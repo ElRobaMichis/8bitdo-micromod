@@ -12,23 +12,23 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@floating-ui/react-dom": "^2.1.9",
-    "@fontsource-variable/archivo": "^5.3.1",
-    "@fontsource-variable/big-shoulders": "^5.3.1",
-    "@fontsource/ibm-plex-mono": "^5.3.2",
-    "motion": "^15.0.2",
+    "@floating-ui/react-dom": "^2.1.10",
+    "@fontsource-variable/archivo": "^6.0.1",
+    "@fontsource-variable/big-shoulders": "^6.0.2",
+    "@fontsource/ibm-plex-mono": "^6.0.1",
+    "motion": "^15.0.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "zustand": "^5.1.0"
+    "zustand": "^5.1.1"
   },
   "devDependencies": {
-    "@types/react": "^19.3.3",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@types/w3c-web-hid": "^1.0.7",
     "@types/web-bluetooth": "^0.0.22",
-    "@vitejs/plugin-react": "^6.3.1",
-    "typescript": "^7.0.2",
-    "vite": "^8.4.2",
+    "@vitejs/plugin-react": "^6.4.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
     "vitest": "^5.1.2"
   }
 }
